@@ -374,7 +374,7 @@ async function vUsers() {
   if (cur !== 'users') return;
   if (error) { view.innerHTML = '<h1>ผู้ใช้</h1><p class="card">โหลดไม่ได้: ' + esc(error.message) + '</p>'; return; }
   const R = [['pending','รออนุมัติ (ยังเข้าไม่ได้)'],['view','ดูอย่างเดียว'],['edit','แก้ไขได้'],['admin','แอดมิน']];
-  view.innerHTML = `<h1>ผู้ใช้</h1><p class="mut" style="margin-top:0">คนใหม่กด “สมัครใช้งาน” ที่หน้าเข้าสู่ระบบ แล้วแอดมินเลือกสิทธิ์ที่นี่</p>
+  view.innerHTML = `<h1>ผู้ใช้</h1><p class="mut" style="margin-top:0">เพิ่มคนใหม่ที่ Supabase → Authentication → Users → Add user แล้วเลือกสิทธิ์ที่นี่</p>
   <div class="list">${data.map(u => `<div class="row" style="cursor:default"><div><b>${esc(u.name || u.email)}</b>${u.role === 'pending' ? '<span class="tag low">รออนุมัติ</span>' : ''}<br><small>${esc(u.email)}</small></div><div><select data-role="${esc(u.id)}" aria-label="สิทธิ์ของ ${esc(u.email)}" ${u.id === me.id ? 'disabled' : ''}>${R.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></div></div>`).join('')}</div>`;
 }
 
@@ -463,7 +463,7 @@ function showLogin(mode = 'in', msg = '') {
    ${mode !== 'reset' ? `<div><label for="em">อีเมล</label><input id="em" type="email" autocomplete="email" required></div>` : ''}
    ${mode !== 'forgot' ? `<div><label for="pw">${mode === 'reset' ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</label><input id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="6" required></div>` : ''}
    <button class="primary" type="submit">${T[1]}</button>
-   <div class="between">${mode === 'in' ? '<button type="button" class="sm" data-lm="up">สมัครใช้งาน</button><button type="button" class="sm" data-lm="forgot">ลืมรหัสผ่าน</button>' : mode !== 'reset' ? '<button type="button" class="sm" data-lm="in">กลับไปเข้าสู่ระบบ</button>' : ''}</div>
+   <div class="between">${mode === 'in' ? '<small class="mut">ยังไม่มีบัญชีหรือลืมรหัสผ่าน ติดต่อแอดมิน</small>' : mode !== 'reset' ? '<button type="button" class="sm" data-lm="in">กลับไปเข้าสู่ระบบ</button>' : ''}</div>
   </form></div>`;
 }
 async function onLogin(e) {
