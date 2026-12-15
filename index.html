@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>สต็อกอะไหล่</title>
+<meta name="theme-color" content="#06222e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0c3242);--ink:light-dark(#06222e,#e6f4f9);--mut:light-dark(#3f6170,#9dbcc8);--line:light-dark(#bcdce8,#1f4b5d);--pink:#ff2e7e;--rail:#06222e;--soft:light-dark(#eef8fb,#0a2b39)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-columns:220px minmax(0,1fr)}
+body.out{display:block}
+h1,h2,.num{font-family:"Space Grotesk","IBM Plex Sans Thai",sans-serif}
+h1{font-size:clamp(28px,4.4vw,46px);line-height:1.08;margin:0 0 6px;font-weight:700}
+h2{font-size:20px;margin:0 0 12px}
+small,.mut{color:var(--mut);font-size:13px}
+aside{background:var(--rail);color:#e6f4f9;padding:20px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+body.out aside{display:none}
+aside .brand{font:700 18px "Space Grotesk","IBM Plex Sans Thai";padding:4px 12px 18px}
+aside a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;min-height:44px}
+aside a:hover{background:#ffffff14}
+aside a.on{background:#ffffff1f;font-weight:700}
+aside a.go{background:var(--pink);color:#fff;font-weight:700}
+aside svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+main{padding:0 max(4vw,16px) 48px;max-width:1240px;width:100%}
+.top{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:14px 0}
+.pill{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px;background:var(--card);display:flex;gap:6px;align-items:center;min-height:36px}
+.dot{width:8px;height:8px;border-radius:50%;background:#18a058}
+.busy .dot{background:#f0a020;animation:p 1s infinite}.off .dot{background:#8a9aa0}.bad .dot{background:var(--pink)}
+@keyframes p{50%{opacity:.3}}
+select,input,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,.row:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 16px;min-height:44px}
+button.primary{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+button.ink{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+button.sm{min-height:34px;padding:4px 10px;font-size:13px}
+button:disabled{opacity:.45;cursor:not-allowed}
+label{display:block;font-size:14px;font-weight:500;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:18px 0}
+.figs div{background:var(--card);padding:14px 16px}
+.figs b{display:block;font:700 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif}
+.figs .hot b{color:var(--pink)}
+.hero{background:var(--rail);color:#e6f4f9;border-radius:20px;padding:clamp(18px,3vw,32px);margin-bottom:8px}
+.hero .mut{color:#9dbcc8}
+.cols{display:flex;align-items:flex-end;gap:6px;height:190px;margin-top:18px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;font-size:12px;color:#9dbcc8}
+.cols i{display:block;width:100%;background:#4fb3cf;border-radius:6px 6px 0 0;min-height:2px}
+.cols .now i{background:var(--pink)}.cols .now{color:#fff;font-weight:700}
+.cols span{font-size:11px;white-space:nowrap}
+.bars .b{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0;font-size:14px}
+.bars .t{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.bars .t i{display:block;height:100%;background:var(--ink);border-radius:6px}
+.bars .b:first-child .t i{background:var(--pink)}
+.bars .b span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border-radius:99px;padding:8px 14px;font-size:14px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:center}
+.row:first-child{border-top:0}.row:hover{background:var(--soft)}
+.row .r{text-align:right;white-space:nowrap}
+.row b{font-weight:500}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin-left:4px;vertical-align:1px}
+.tag.out{background:var(--pink);border-color:var(--pink);color:#fff}
+.tag.low{border-color:var(--pink);color:var(--pink)}
+.tag.wait{border-color:#f0a020;color:#b87500}
+.path{font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.path .ar{color:var(--pink);font-weight:700}
+.pt{font-size:12px;font-weight:700;color:var(--ink);background:var(--soft);border-radius:6px;padding:0 6px}
+.mv{display:grid;grid-template-columns:5.8em minmax(0,1fr) auto;gap:12px;padding:12px 16px;border-top:1px solid var(--line);align-items:start}
+.mv:first-child{border-top:0}
+.mv .n{text-align:right;font-family:"Space Grotesk";font-weight:700;white-space:nowrap}
+.mv.void{opacity:.5;text-decoration:line-through}
+.plus{color:#18a058}.minus{color:var(--pink)}
+.sug{position:relative}
+.sug .box{position:absolute;left:0;right:0;top:4px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #06222e33;overflow:hidden}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px 0;border-top:1px solid var(--line)}
+.step{display:flex;align-items:center;gap:6px}
+.step input{width:72px;text-align:center}
+.step button{width:44px;padding:0;font-size:20px}
+.form{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.warn{background:var(--pink);color:#fff;border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.warn button{background:#fff;color:#06222e;border:0}
+.sheet{position:fixed;inset:0;z-index:20;display:none}
+.sheet.open{display:block}
+.sheet .sh{position:absolute;inset:0;background:#06222e80}
+.sheet .pn{position:absolute;right:0;top:0;bottom:0;width:min(560px,100%);background:var(--bg);overflow-y:auto;padding:18px max(18px,env(safe-area-inset-right)) 40px 18px;box-shadow:-10px 0 40px #0004}
+.lot{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;gap:6px}
+.lot .lh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lot.fifo{border-color:var(--pink)}
+.labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.lbl{background:#fff;color:#06222e;border:1px dashed #06222e;border-radius:8px;padding:10px;text-align:center;font-size:12px;line-height:1.3;break-inside:avoid}
+.lbl .q{display:flex;justify-content:center;margin-bottom:6px}.lbl .q img,.lbl .q canvas{width:96px;height:96px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;display:none;gap:12px;align-items:center;z-index:30;max-width:calc(100% - 32px)}
+#toast.show{display:flex}
+#toast button{background:transparent;color:var(--pink);border:0;font-weight:700}
+.login{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:var(--rail)}
+.login .card{width:min(420px,100%);display:grid;gap:14px}
+#cam{position:fixed;inset:0;z-index:40;background:#000;display:none;flex-direction:column}
+#cam.open{display:flex}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px max(12px,env(safe-area-inset-bottom));color:#fff;gap:10px}
+#cam .aim{position:absolute;left:50%;top:42%;width:min(64vw,280px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid var(--pink);border-radius:18px;box-shadow:0 0 0 100vmax #0006}
+#print{display:none}
+@media(max-width:899px){
+ body{grid-template-columns:minmax(0,1fr)}
+ aside{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:6px 6px max(6px,env(safe-area-inset-bottom));z-index:10;gap:2px;justify-content:space-around}
+ aside .brand,aside .dk{display:none}
+ aside a{flex-direction:column;gap:2px;font-size:11px;padding:6px 4px;flex:1;justify-content:center;text-align:center}
+ aside a.go{border-radius:14px}
+ main{padding-bottom:110px}
+ #toast{bottom:90px}
+}
+@media print{
+ body>*:not(#print){display:none!important}
+ body{display:block;background:#fff}
+ #print{display:block}
+ #print .labels{grid-template-columns:repeat(4,1fr)}
+ .lbl{border:1px dashed #999}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body class="out">
+<aside id="nav">
+ <div class="brand">สต็อกอะไหล่</div>
+ <a href="#home" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>หน้าหลัก</a>
+ <a href="#stock" data-v="stock"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"/></svg>สต็อก</a>
+ <a href="#issue" data-v="issue" class="go ed"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>เบิก</a>
+ <a href="#receive" data-v="receive" class="ed"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>รับเข้า</a>
+ <a href="#trace" data-v="trace"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h7a4 4 0 0 1 0 8H10a4 4 0 0 0 0 8h7"/></svg>เส้นทาง</a>
+ <a href="#reports" data-v="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>รายงาน</a>
+ <a href="#users" data-v="users" class="dk adm"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6"/></svg>ผู้ใช้</a>
+</aside>
+<main id="main">
+ <div class="top">
+  <button class="pill" id="sync" data-act="sync"><span class="dot"></span><span id="synct">กำลังเริ่ม…</span></button>
+  <button class="pill" data-act="scan" id="scanBtn" aria-label="สแกน QR"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg>สแกน</button>
+  <button class="pill" data-act="me" id="me"></button>
+ </div>
+ <div id="bad"></div>
+ <div id="view"><p class="empty">กำลังโหลด…</p></div>
+</main>
+<div id="login"></div>
+<div class="sheet" id="drawer"><div class="sh" data-act="close"></div><div class="pn" id="pn"></div></div>
+<div id="cam"><video id="vid" playsinline muted></video><div class="aim"></div><div class="bar"><span id="camt">เล็งกล้องที่ป้าย QR</span><button data-act="camoff">ปิด</button></div></div>
+<div id="toast"><span id="toastt"></span><button id="undo">ยกเลิก</button></div>
+<div id="print"></div>
+<datalist id="custs"></datalist><datalist id="techs"></datalist>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
