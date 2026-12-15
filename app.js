@@ -462,8 +462,39 @@ async function vUsers() {
   if (cur !== 'users') return;
   if (error) { view.innerHTML = '<h1>ผู้ใช้</h1><p class="card">โหลดไม่ได้: ' + esc(error.message) + '</p>'; return; }
   const R = [['pending','รออนุมัติ (ยังเข้าไม่ได้)'],['view','ดูอย่างเดียว'],['edit','แก้ไขได้'],['admin','แอดมิน']];
-  view.innerHTML = `<h1>ผู้ใช้</h1><p class="mut" style="margin-top:0">เพิ่มคนใหม่ที่ Supabase → Authentication → Users → Add user (อีเมลใส่ ชื่อ@store.local) แล้วเลือกสิทธิ์ที่นี่</p>
-  <div class="list">${data.map(u => `<div class="row" style="cursor:default"><div><b>${esc(u.name || un(u.email))}</b>${u.role === 'pending' ? '<span class="tag low">รออนุมัติ</span>' : ''}<br><small>${esc(un(u.email))}</small></div><div><select data-role="${esc(u.id)}" aria-label="สิทธิ์ของ ${esc(un(u.email))}" ${u.id === me.id ? 'disabled' : ''}>${R.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></div></div>`).join('')}</div>`;
+  view.innerHTML = `<h1>ผู้ใช้</h1>
+  <form class="card" id="uf" autocomplete="off"><h2>เพิ่มผู้ใช้ใหม่</h2>
+   <div class="form ucols">
+    <div><label for="nu">ชื่อผู้ใช้ (ใช้ล็อกอิน)</label><input id="nu" required pattern="[A-Za-z0-9._\\-]{2,30}" title="ภาษาอังกฤษ ตัวเลข . _ - ยาว 2-30 ตัว ไม่มีเว้นวรรค" autocapitalize="none" spellcheck="false" placeholder="เช่น kan"></div>
+    <div><label for="nn">ชื่อที่แสดง</label><input id="nn" placeholder="เช่น กันต์"></div>
+    <div><label for="np">รหัสผ่าน</label><input id="np" required minlength="6" autocomplete="new-password" placeholder="อย่างน้อย 6 ตัว"></div>
+    <div><label for="nr">สิทธิ์</label><select id="nr"><option value="view">ดูอย่างเดียว</option><option value="edit">แก้ไขได้</option><option value="admin">แอดมิน</option></select></div>
+   </div>
+   <button class="primary" type="submit" style="margin-top:12px">สร้างผู้ใช้</button>
+   <p class="note">สร้างแล้วล็อกอินได้ทันที ส่งชื่อผู้ใช้กับรหัสผ่านให้เจ้าตัวได้เลย</p>
+  </form>
+  <h2 style="margin-top:24px">ผู้ใช้ทั้งหมด (${data.length})</h2>
+  <div class="list">${data.map(u => { const self = u.id === me.id; return `<div class="row urow" style="cursor:default"><div><b>${esc(u.name || un(u.email))}</b>${self ? '<span class="tag">คุณ</span>' : ''}${u.role === 'pending' ? '<span class="tag low">ปิดอยู่</span>' : ''}<br><small>ล็อกอิน: ${esc(un(u.email))}</small></div>
+   <div class="uact"><select data-role="${esc(u.id)}" aria-label="สิทธิ์ของ ${esc(un(u.email))}" ${self ? 'disabled' : ''}>${R.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[0] === 'pending' ? 'ปิดการใช้งาน' : r[1]}</option>`).join('')}</select>
+   <button class="sm" data-uact="name" data-id="${esc(u.id)}" data-v="${esc(u.name || '')}">แก้ชื่อ</button><button class="sm" data-uact="pass" data-id="${esc(u.id)}" data-v="${esc(un(u.email))}">ตั้งรหัสใหม่</button>${self ? '' : `<button class="sm" data-uact="del" data-id="${esc(u.id)}" data-v="${esc(u.name || un(u.email))}">ลบ</button>`}</div></div>`; }).join('')}</div>`;
+}
+const noFn = e => /function|schema cache/i.test(e.message) ? 'ยังไม่ได้รัน 03_users.sql ใน Supabase' : e.message;
+async function createUser(e) {
+  e.preventDefault();
+  const b = e.target.querySelector('button[type=submit]'); b.disabled = true;
+  const user = $('#nu').value.trim().toLowerCase();
+  const { error } = await sb.rpc('admin_create_user', { p_user: user, p_pass: $('#np').value, p_role: $('#nr').value, p_name: $('#nn').value.trim() || null });
+  b.disabled = false;
+  if (error) return toast('สร้างไม่ได้: ' + noFn(error));
+  toast('สร้างผู้ใช้ ' + user + ' แล้ว'); vUsers();
+}
+async function userAct(d) {
+  let r;
+  if (d.uact === 'name') { const v = prompt('ชื่อที่แสดง', d.v); if (v == null) return; r = await sb.from('profiles').update({ name: v.trim() || null }).eq('id', d.id); }
+  else if (d.uact === 'pass') { const v = prompt('รหัสผ่านใหม่ของ ' + d.v + ' (อย่างน้อย 6 ตัว)'); if (v == null) return; if (v.length < 6) return toast('รหัสผ่านต้องมีอย่างน้อย 6 ตัว'); r = await sb.rpc('admin_set_password', { p_id: d.id, p_pass: v }); if (!r.error) toast('ตั้งรหัสใหม่ให้ ' + d.v + ' แล้ว'); }
+  else if (d.uact === 'del') { if (!confirm('ลบผู้ใช้ ' + d.v + ' ?\nประวัติการเบิกที่เคยบันทึกยังอยู่ครบ\n(ถ้าแค่ไม่ให้เข้าชั่วคราว ให้เลือก "ปิดการใช้งาน" แทน)')) return; r = await sb.rpc('admin_delete_user', { p_id: d.id }); if (!r.error) toast('ลบ ' + d.v + ' แล้ว'); }
+  if (r?.error) return toast('ไม่สำเร็จ: ' + noFn(r.error));
+  vUsers();
 }
 
 /* ---------- รายละเอียดอะไหล่ ---------- */
@@ -646,11 +677,12 @@ document.addEventListener('pointerover', tipFor);
 document.addEventListener('focusin', tipFor);
 addEventListener('scroll', () => tipEl.classList.remove('show'), { passive: true });
 
-document.addEventListener('submit', e => { if (e.target.id === 'lf') onLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'lf') onLogin(e); else if (e.target.id === 'uf') createUser(e); });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-item],[data-f],[data-t],[data-k],[data-m],[data-add],[data-pick],[data-inc],[data-dec],[data-rm],[data-lm],[data-void],[data-retry],[data-drop],#saveI,#saveR');
+  const t = e.target.closest('[data-act],[data-item],[data-f],[data-t],[data-k],[data-m],[data-add],[data-pick],[data-inc],[data-dec],[data-rm],[data-lm],[data-void],[data-retry],[data-drop],[data-uact],#saveI,#saveR');
   if (!t) return;
   const d = t.dataset;
+  if (d.uact) return userAct(d);
   if (t.id === 'saveI') return saveIssue();
   if (t.id === 'saveR') return saveRecv();
   if (d.lm) return showLogin(d.lm);

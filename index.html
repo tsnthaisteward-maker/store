@@ -57,6 +57,9 @@
 .ht i.s1{background:var(--s1)}.ht i.s2{background:var(--s2)}.ht i.s3{background:var(--s3)}.ht i.s4{background:var(--s4)}
 @media(max-width:599px){.trend{grid-template-rows:200px auto}.ty{width:28px}.tt{font-size:10px}.tx span{font-size:10px}.tp,.tx{gap:3px}}
 @media print{#tip{display:none}}
+.form.ucols{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.urow{grid-template-columns:minmax(0,1fr) auto}.uact{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.uact select{width:auto}
+@media(max-width:599px){.urow{grid-template-columns:1fr}.uact{justify-content:flex-start}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-columns:220px minmax(0,1fr)}
