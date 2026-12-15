@@ -422,10 +422,6 @@ function vReports() {
   </div>
   <div class="grid g2">
    <div class="card"><h2>มูลค่าคงเหลือตามแหล่งที่มา</h2>${hbars(Object.entries(bySrc).sort((p, q) => q[1] - p[1]).map(([k, v]) => ({ k, v })), { pct: sumOf(S.items, i => i.val) })}</div>
-  <div class="card" style="margin-bottom:16px"><h2>ดาวน์โหลด Excel</h2>
-   <div class="form"><div><label for="asof">ยอดคงเหลือ ณ วันที่</label><input type="date" id="asof" value="${esc(asOf)}"></div></div>
-   <p class="note">ไฟล์มี 4 แผ่น: คงเหลือรายล็อต, สรุปรายรหัส, รายการเบิก (ตามช่วงที่เลือกด้านบน), เส้นทางทั้งหมด</p>
-   <button class="ink" data-act="xlsx" style="margin-top:10px">ดาวน์โหลด Excel</button></div>
   </div>`;
 }
 
@@ -444,7 +440,7 @@ async function exportXlsx() {
   const bal = balanceAt(d);
   const lotRows = bal.map(({ l, left }) => ({ 'รหัส': l.item, 'ชื่อ': S.map[l.item]?.name, 'ล็อต': l.id, 'ต้นทาง': l.src, 'วันที่รับ': l.recv_date, 'คงเหลือ': left, 'หน่วย': S.map[l.item]?.unit, 'ราคา/หน่วย': l.cost, 'รวมราคา': +(left * l.cost).toFixed(2) }));
   const sum = {}; for (const r of lotRows) { const s = sum[r['รหัส']] || (sum[r['รหัส']] = { 'รหัส': r['รหัส'], 'ชื่อ': r['ชื่อ'], 'คงเหลือ': 0, 'หน่วย': r['หน่วย'], 'มูลค่า': 0 }); s['คงเหลือ'] += r['คงเหลือ']; s['มูลค่า'] = +(s['มูลค่า'] + r['รวมราคา']).toFixed(2); }
-  const all = outs().filter(x => rm === 'all' || x.move_date.startsWith(rm));
+  const all = outs().filter(x => x.move_date <= d && x.move_date.slice(0,4) === d.slice(0,4));
   const outRows = all.map(x => ({ 'วันที่': x.move_date, 'เอกสาร': x.doc, 'รหัส': x.item, 'ชื่ออะไหล่': iname(x), 'ล็อต': x.lot, 'จำนวน': x.qty, 'ราคาทุน': x.cost, 'รวมทุน': +(x.qty*x.cost).toFixed(2), 'ลูกค้า/งาน': x.to_txt, 'ประเภท': x.job_type, 'ผู้เบิก': x.tech, 'ราคาขาย': x.price, 'หมายเหตุ': x.note }));
   const trace = S.moves.filter(m => !m.pending).map(m => ({ 'วันที่': m.move_date, 'เอกสาร': m.doc, 'ประเภท': ({ IN:'รับเข้า', OUT:'เบิก', ADJ:'ตัด/ปรับ', OB:'ยอดยกมา', HIST:'เบิก (Excel)' })[m.kind], 'รหัส': m.item, 'ชื่อ': iname(m), 'ล็อต': m.lot, 'จำนวน': m.qty, 'ทุน': m.cost, 'ต้นทาง': m.from_txt, 'ปลายทาง': m.to_txt, 'ผู้เบิก': m.tech, 'ยกเลิก': m.void ? 'ยกเลิก' : '' }));
   const wb = XLSX.utils.book_new();
@@ -716,6 +712,7 @@ document.addEventListener('click', async e => {
   else if (a === 'me') {
     pn.innerHTML = `<div class="between"><h2 style="margin:0">บัญชี</h2><button data-act="close">ปิด</button></div><div class="card" style="margin-top:12px"><b>${esc(me.name || '')}</b><br><small>${esc(un(me.email))} · สิทธิ์: ${({ admin:'แอดมิน', edit:'แก้ไขได้', view:'ดูอย่างเดียว', pending:'รออนุมัติ' })[me.role]}</small></div>
     ${me.role === 'admin' ? '<p><a href="#users" data-act="close">จัดการผู้ใช้</a></p>' : ''}
+    <details class="card" style="padding:12px 16px"><summary style="cursor:pointer;min-height:32px">ดาวน์โหลด Excel</summary><div style="margin-top:10px"><label for="asof">ยอดคงเหลือ ณ วันที่</label><input type="date" id="asof" value="${esc(asOf)}"><p class="note">มี 4 แผ่น: คงเหลือรายล็อต, สรุปรายรหัส, รายการเบิกตั้งแต่ต้นปีถึงวันที่เลือก, เส้นทางทั้งหมด</p><button class="ink" data-act="xlsx" style="margin-top:10px">ดาวน์โหลด</button></div></details>
     <button class="ink" data-act="logout">ออกจากระบบ</button><p class="note">ออกจากระบบจะลบข้อมูลที่เก็บในเครื่องนี้${queue.some(o => o.status !== 'done') ? ' · <b style="color:var(--pink)">ยังมีรายการที่ยังไม่ได้ส่ง</b>' : ''}</p>`;
     sel = null; $('#drawer').classList.add('open');
   }
