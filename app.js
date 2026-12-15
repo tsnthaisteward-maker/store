@@ -374,8 +374,8 @@ async function vUsers() {
   if (cur !== 'users') return;
   if (error) { view.innerHTML = '<h1>ผู้ใช้</h1><p class="card">โหลดไม่ได้: ' + esc(error.message) + '</p>'; return; }
   const R = [['pending','รออนุมัติ (ยังเข้าไม่ได้)'],['view','ดูอย่างเดียว'],['edit','แก้ไขได้'],['admin','แอดมิน']];
-  view.innerHTML = `<h1>ผู้ใช้</h1><p class="mut" style="margin-top:0">เพิ่มคนใหม่ที่ Supabase → Authentication → Users → Add user แล้วเลือกสิทธิ์ที่นี่</p>
-  <div class="list">${data.map(u => `<div class="row" style="cursor:default"><div><b>${esc(u.name || u.email)}</b>${u.role === 'pending' ? '<span class="tag low">รออนุมัติ</span>' : ''}<br><small>${esc(u.email)}</small></div><div><select data-role="${esc(u.id)}" aria-label="สิทธิ์ของ ${esc(u.email)}" ${u.id === me.id ? 'disabled' : ''}>${R.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></div></div>`).join('')}</div>`;
+  view.innerHTML = `<h1>ผู้ใช้</h1><p class="mut" style="margin-top:0">เพิ่มคนใหม่ที่ Supabase → Authentication → Users → Add user (อีเมลใส่ ชื่อ@store.local) แล้วเลือกสิทธิ์ที่นี่</p>
+  <div class="list">${data.map(u => `<div class="row" style="cursor:default"><div><b>${esc(u.name || un(u.email))}</b>${u.role === 'pending' ? '<span class="tag low">รออนุมัติ</span>' : ''}<br><small>${esc(un(u.email))}</small></div><div><select data-role="${esc(u.id)}" aria-label="สิทธิ์ของ ${esc(un(u.email))}" ${u.id === me.id ? 'disabled' : ''}>${R.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></div></div>`).join('')}</div>`;
 }
 
 /* ---------- รายละเอียดอะไหล่ ---------- */
@@ -453,6 +453,9 @@ function onScan(code) {
 }
 
 /* ================= หน้าเข้าสู่ระบบ ================= */
+const DOM = '@store.local';
+const toEmail = s => { s = s.trim().toLowerCase(); return s.includes('@') ? s : s + DOM; };
+const un = e => String(e || '').replace(DOM, '');
 function showLogin(mode = 'in', msg = '') {
   document.body.className = 'out';
   $('#main').style.display = 'none';
@@ -460,7 +463,7 @@ function showLogin(mode = 'in', msg = '') {
   $('#login').innerHTML = `<div class="login"><form class="card" id="lf" data-mode="${mode}">
    <h1 style="font-size:30px">สต็อกอะไหล่</h1><h2 style="margin:0">${T[0]}</h2>
    ${msg ? `<p class="note" style="color:var(--ink)">${esc(msg)}</p>` : ''}
-   ${mode !== 'reset' ? `<div><label for="em">อีเมล</label><input id="em" type="email" autocomplete="email" required></div>` : ''}
+   ${mode !== 'reset' ? `<div><label for="em">ชื่อผู้ใช้</label><input id="em" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>` : ''}
    ${mode !== 'forgot' ? `<div><label for="pw">${mode === 'reset' ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</label><input id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="6" required></div>` : ''}
    <button class="primary" type="submit">${T[1]}</button>
    <div class="between">${mode === 'in' ? '<small class="mut">ยังไม่มีบัญชีหรือลืมรหัสผ่าน ติดต่อแอดมิน</small>' : mode !== 'reset' ? '<button type="button" class="sm" data-lm="in">กลับไปเข้าสู่ระบบ</button>' : ''}</div>
@@ -468,7 +471,7 @@ function showLogin(mode = 'in', msg = '') {
 }
 async function onLogin(e) {
   e.preventDefault();
-  const f = e.target, mode = f.dataset.mode, em = $('#em')?.value.trim(), pw = $('#pw')?.value;
+  const f = e.target, mode = f.dataset.mode, em = toEmail($('#em')?.value || ''), pw = $('#pw')?.value;
   const b = f.querySelector('button[type=submit]'); b.disabled = true;
   let r;
   if (mode === 'in') r = await sb.auth.signInWithPassword({ email: em, password: pw });
@@ -476,7 +479,7 @@ async function onLogin(e) {
   else if (mode === 'forgot') { r = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }); if (!r.error) return showLogin('in', 'ส่งลิงก์ไปที่อีเมลแล้ว'); }
   else if (mode === 'reset') { r = await sb.auth.updateUser({ password: pw }); if (!r.error) { recovering = false; toast('ตั้งรหัสใหม่แล้ว'); history.replaceState(null, '', location.pathname); return start(); } }
   b.disabled = false;
-  if (r && r.error) toast(/Invalid login/i.test(r.error.message) ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : r.error.message);
+  if (r && r.error) toast(/Invalid login/i.test(r.error.message) ? 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' : r.error.message);
 }
 
 /* ================= เริ่มทำงาน ================= */
@@ -514,12 +517,12 @@ async function boot() {
   const c = await idb.get('srv:' + u.id); if (c) srv = c;
   queue = (await idb.get('queue:' + u.id)) || [];
   document.body.className = ''; $('#main').style.display = ''; $('#login').innerHTML = '';
-  $('#me').textContent = me.name || me.email;
+  $('#me').textContent = me.name || un(me.email);
   if (c) { derive(); route(); }
   // ตรวจสิทธิ์ล่าสุดจากเซิร์ฟเวอร์
   const { data: p } = await sb.from('profiles').select('*').eq('id', u.id).maybeSingle();
-  if (p) { me = p; idb.set('me:' + u.id, p); $('#me').textContent = p.name || p.email; }
-  if (me.role === 'pending') { view.innerHTML = `<h1>รออนุมัติ</h1><p class="card">บัญชี ${esc(me.email)} สมัครแล้ว รอแอดมินอนุมัติสิทธิ์ แล้วกดรีเฟรชหน้านี้</p>`; for (const a of document.querySelectorAll('#nav a')) a.style.display = 'none'; return; }
+  if (p) { me = p; idb.set('me:' + u.id, p); $('#me').textContent = p.name || un(p.email); }
+  if (me.role === 'pending') { view.innerHTML = `<h1>รออนุมัติ</h1><p class="card">บัญชี ${esc(un(me.email))} สมัครแล้ว รอแอดมินอนุมัติสิทธิ์ แล้วกดรีเฟรชหน้านี้</p>`; for (const a of document.querySelectorAll('#nav a')) a.style.display = 'none'; return; }
   if (!c) { srv = { items:{}, lots:{}, moves:{}, cursor:null }; view.innerHTML = '<p class="empty">กำลังโหลดข้อมูลครั้งแรก…</p>'; }
   await pull(); if (!S) { derive(); } if (!c) route(); else render(true);
   fillLists();
@@ -574,7 +577,7 @@ document.addEventListener('click', async e => {
   else if (a === 'camoff') stopScan();
   else if (a === 'sync') { flush(); pull(); }
   else if (a === 'me') {
-    pn.innerHTML = `<div class="between"><h2 style="margin:0">บัญชี</h2><button data-act="close">ปิด</button></div><div class="card" style="margin-top:12px"><b>${esc(me.name || '')}</b><br><small>${esc(me.email)} · สิทธิ์: ${({ admin:'แอดมิน', edit:'แก้ไขได้', view:'ดูอย่างเดียว', pending:'รออนุมัติ' })[me.role]}</small></div>
+    pn.innerHTML = `<div class="between"><h2 style="margin:0">บัญชี</h2><button data-act="close">ปิด</button></div><div class="card" style="margin-top:12px"><b>${esc(me.name || '')}</b><br><small>${esc(un(me.email))} · สิทธิ์: ${({ admin:'แอดมิน', edit:'แก้ไขได้', view:'ดูอย่างเดียว', pending:'รออนุมัติ' })[me.role]}</small></div>
     ${me.role === 'admin' ? '<p><a href="#users" data-act="close">จัดการผู้ใช้</a></p>' : ''}
     <button class="ink" data-act="logout">ออกจากระบบ</button><p class="note">ออกจากระบบจะลบข้อมูลที่เก็บในเครื่องนี้${queue.some(o => o.status !== 'done') ? ' · <b style="color:var(--pink)">ยังมีรายการที่ยังไม่ได้ส่ง</b>' : ''}</p>`;
     sel = null; $('#drawer').classList.add('open');
