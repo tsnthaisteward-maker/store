@@ -444,23 +444,65 @@ function slipTable(rows, p) {
   } else body = rows.map(tr).join('');
   return `<table class="slip"><thead><tr><th>วันที่ / เลขที่</th><th>ลูกค้า / งาน</th><th>รหัส / ล็อต</th><th>ชื่ออะไหล่</th><th>จำนวน</th><th>ทุน/หน่วย</th><th>รวมทุน</th><th>ช่าง</th><th>ราคาขาย</th></tr></thead><tbody>${body || '<tr><td colspan="9" class="empty">ไม่มีรายการเบิกในช่วงนี้</td></tr>'}</tbody>${rows.length ? `<tfoot>${foot('รวมทั้งสิ้น', rows)}</tfoot>` : ''}</table>`;
 }
+/* ---------- เข้า–ออก–คงเหลือ ต่อรหัส ในช่วงที่เลือก ---------- */
+let stab = 'out', sflt = 'move';
+const isoD = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dayBefore = s => { const d = new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); d.setDate(d.getDate() - 1); return isoD(d); };
+function balBy(date) { const o = {}; for (const { l, left } of balanceAt(date)) { const x = o[l.item] || (o[l.item] = { q:0, v:0 }); x.q += left; x.v += left * l.cost; } return o; }
+function flowData(p, cap = today()) {
+  const s = p.length === 4 ? p + '-01-01' : p + '-01', e0 = p.length === 4 ? p + '-12-31' : mEnd(p), e = e0 < cap ? e0 : cap;
+  const firstOB = S.lots.reduce((m, l) => !m || l.recv_date < m ? l.recv_date : m, null) || s;
+  const R = {}, row = k => R[k] || (R[k] = { code:k, oq:0, ov:0, iq:0, iv:0, uq:0, uv:0, aq:0, av:0, cq:0, cv:0 });
+  for (const [k, x] of Object.entries(balBy(dayBefore(s)))) Object.assign(row(k), { oq:x.q, ov:x.v });
+  for (const [k, x] of Object.entries(balBy(e))) Object.assign(row(k), { cq:x.q, cv:x.v });
+  for (const m of S.moves) {
+    if (m.void || m.move_date < s || m.move_date > e) continue;
+    const v = m.qty * m.cost;
+    if (m.kind === 'IN' || m.kind === 'OB') { if (!m.pending) { const r = row(m.item); r.iq += m.qty; r.iv += v; } }
+    else if (m.kind === 'OUT' || m.kind === 'HIST') { const r = row(m.item); r.uq += m.qty; r.uv += v; }
+    else if (m.kind === 'ADJ') { const r = row(m.item); r.aq += m.qty; r.av += v; }
+  }
+  const rows = Object.values(R).sort((a, b) => a.code < b.code ? -1 : 1);
+  const T = k => sumOf(rows, r => r[k]);
+  return { s, e, firstOB, partial: s <= firstOB, rows, tot: { ov:T('ov'), iv:T('iv'), uv:T('uv'), av:T('av'), cv:T('cv'), oq:T('oq'), iq:T('iq'), uq:T('uq'), aq:T('aq'), cq:T('cq') } };
+}
+function flowTable(F, rows) {
+  const n = v => v ? nf(+v.toFixed(2)) : '<span class="mut">–</span>';
+  const tr = r => { const i = S.map[r.code]; return `<tr data-item="${esc(r.code)}" style="cursor:pointer"><td><b style="font-weight:500">${esc(i?.name || r.code)}</b><br><small>${esc(r.code)} · ${esc(i?.unit || '')}</small></td><td class="num">${n(r.oq)}</td><td class="num plus">${r.iq ? '+' + nf(r.iq) : n(0)}</td><td class="num minus">${r.uq ? '−' + nf(r.uq) : n(0)}</td><td class="num minus">${r.aq ? '−' + nf(r.aq) : n(0)}</td><td class="num"><b>${nf(r.cq)}</b></td><td class="num">${nf(+r.cv.toFixed(2))}</td></tr>`; };
+  const t = F.tot;
+  return `<table class="slip flow"><thead><tr><th>อะไหล่</th><th>ยกมา</th><th>รับเข้า</th><th>เบิกออก</th><th>ปรับ/ตัด</th><th>คงเหลือ</th><th>มูลค่าคงเหลือ</th></tr></thead>
+   <tbody>${rows.map(tr).join('') || '<tr><td colspan="7" class="empty">ไม่มีรายการ</td></tr>'}</tbody>
+   <tfoot><tr><td>รวม ${nf(rows.length)} รหัส<br><small>มูลค่า (บาท)</small></td><td class="num">${nf(t.oq)}<br><small>${nf(+t.ov.toFixed(2))}</small></td><td class="num">+${nf(t.iq)}<br><small>${nf(+t.iv.toFixed(2))}</small></td><td class="num">−${nf(t.uq)}<br><small>${nf(+t.uv.toFixed(2))}</small></td><td class="num">−${nf(t.aq)}<br><small>${nf(+t.av.toFixed(2))}</small></td><td class="num">${nf(t.cq)}</td><td class="num">${nf(+t.cv.toFixed(2))}</td></tr></tfoot></table>`;
+}
+const flowRows = F => F.rows.filter(r => sflt === 'all' ? true : sflt === 'left' ? r.cq > 0 : (r.iq || r.uq || r.aq));
+const flowNote = F => F.partial ? `<p class="note">ระบบเริ่มนับยอดคงเหลือตั้งแต่ ${th(F.firstOB)} (ยอดยกมาจาก Excel นับเป็น "รับเข้า") ช่วงก่อนหน้านั้นมีเฉพาะรายการเบิกจาก Excel ยอดยกมา + รับ − เบิก จึงอาจไม่เท่ากับคงเหลือ</p>` : '';
+
 function vSlip() {
   const all = outs(), curM = today().slice(0,7);
   const ms = [...new Set([curM, ...all.map(x => x.move_date.slice(0,7))])].sort().reverse(), ys = [...new Set(ms.map(m => m.slice(0,4)))];
-  const rows = slipRows(sp), cost = sumOf(rows, cv), rev = sumOf(rows, x => x.price ? x.qty * x.price : 0);
-  view.innerHTML = `<div class="between"><div><h1>สรุปใบเบิกอะไหล่</h1><p class="mut" style="margin:0">ประจำ ${spName(sp)} · ในสต็อก</p></div>
+  const head = `<div class="between"><div><h1>สรุปประจำ${sp.length === 4 ? 'ปี' : 'เดือน'}</h1><p class="mut" style="margin:0">${spName(sp)} · อะไหล่ในสต็อก</p></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="sp" style="width:auto" aria-label="เลือกเดือนหรือปี"><optgroup label="รายเดือน">${ms.map(m => `<option value="${m}" ${sp === m ? 'selected' : ''}>${spName(m)}</option>`).join('')}</optgroup><optgroup label="รายปี">${ys.map(y => `<option value="${y}" ${sp === y ? 'selected' : ''}>${spName(y)}</option>`).join('')}</optgroup></select>
    <button data-act="slipPrint">พิมพ์</button><button class="ink" data-act="slipXlsx">ดาวน์โหลด Excel</button></div></div>
-  <div class="figs"><div><small>จำนวนรายการ</small><b>${nf(rows.length)}</b></div><div><small>รวมต้นทุน</small><b>${baht(cost, 2)}</b></div><div><small>รวมราคาขาย</small><b>${baht(rev)}</b><small>${nf(rows.filter(x => x.price).length)} รายการที่ใส่ราคา</small></div></div>
+   <div class="chips tabs" role="tablist"><button data-st="out" class="${stab === 'out' ? 'on' : ''}" role="tab">รายการเบิก</button><button data-st="flow" class="${stab === 'flow' ? 'on' : ''}" role="tab">เข้า – ออก – คงเหลือ</button></div>`;
+  if (stab === 'flow') {
+    const F = flowData(sp), t = F.tot, rows = flowRows(F);
+    view.innerHTML = head + `<div class="figs flowfig"><div><small>ยกมา ${th(dayBefore(F.s))}</small><b>${baht(t.ov)}</b></div><div><small>+ รับเข้า</small><b class="plus">${baht(t.iv)}</b><small>${nf(t.iq)} หน่วย</small></div><div><small>− เบิกออก</small><b class="minus">${baht(t.uv)}</b><small>${nf(t.uq)} หน่วย</small></div><div><small>− ปรับ/ตัด</small><b>${baht(t.av)}</b><small>${nf(t.aq)} หน่วย</small></div><div class="hot"><small>= คงเหลือ ${th(F.e)}</small><b>${baht(t.cv)}</b><small>${nf(t.cq)} หน่วย</small></div></div>
+     <div class="chips" style="margin-bottom:10px">${[['move','เฉพาะที่มีเข้า/ออก'],['left','มีของเหลือ'],['all','ทั้งหมด']].map(x => `<button data-sf="${x[0]}" class="${sflt === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div>
+     <div class="card" style="padding:0;overflow-x:auto">${flowTable(F, rows)}</div>${flowNote(F)}`;
+    return;
+  }
+  const rows = slipRows(sp), cost = sumOf(rows, cv), rev = sumOf(rows, x => x.price ? x.qty * x.price : 0);
+  view.innerHTML = head + `<div class="figs"><div><small>จำนวนรายการ</small><b>${nf(rows.length)}</b></div><div><small>รวมต้นทุน</small><b>${baht(cost, 2)}</b></div><div><small>รวมราคาขาย</small><b>${baht(rev)}</b><small>${nf(rows.filter(x => x.price).length)} รายการที่ใส่ราคา</small></div></div>
   <div class="card" style="padding:0;overflow-x:auto">${slipTable(rows, sp)}</div>
   <p class="note">ไฟล์ Excel มีแผ่น "แดชบอร์ด" สรุปภาพรวมพร้อมกราฟ สำหรับนำเสนอผู้จัดการ</p>`;
 }
 function slipPrint() {
-  const rows = slipRows(sp);
-  $('#print').innerHTML = `<div class="slipdoc"><h2>สรุปใบเบิกอะไหล่ (ในสต็อก)</h2><p>ประจำ ${spName(sp)} · พิมพ์วันที่ ${th(today())}</p>${slipTable(rows, sp)}</div>`;
+  let body;
+  if (stab === 'flow') { const F = flowData(sp); body = `<h2>สรุปเข้า – ออก – คงเหลือ อะไหล่</h2><p>ประจำ ${spName(sp)} · ${th(F.s)} ถึง ${th(F.e)} · พิมพ์วันที่ ${th(today())}</p>${flowTable(F, flowRows(F))}${flowNote(F)}`; }
+  else body = `<h2>สรุปใบเบิกอะไหล่ (ในสต็อก)</h2><p>ประจำ ${spName(sp)} · พิมพ์วันที่ ${th(today())}</p>${slipTable(slipRows(sp), sp)}`;
+  $('#print').innerHTML = `<div class="slipdoc">${body}</div>`;
   setTimeout(() => window.print(), 50);
 }
-
 /* ยอด ณ วันที่ใดก็ได้ = จำนวนรับ − ที่ออกไปจนถึงวันนั้น */
 function balanceAt(date) {
   const take = {};
@@ -625,6 +667,24 @@ function slipSheet(wb, rows, p, d) {
   ws.pageSetup.printTitlesRow = `${r0}:${r0}`;
 }
 
+function flowSheet(wb, p, d) {
+  const F = flowData(p, d), rows = F.rows.filter(r => r.oq || r.iq || r.uq || r.aq || r.cq);
+  const ws = xSheet(wb, 'เข้า-ออก-คงเหลือ', [12, 36, 8, 10, 13, 10, 13, 10, 13, 9, 11, 10, 14], true);
+  xHead(ws, 'สรุปเข้า – ออก – คงเหลือ อะไหล่', `ประจำ ${spName(p)} · ${th(F.s)} ถึง ${th(F.e)} · ยกมา + รับเข้า − เบิกออก − ปรับ/ตัด = คงเหลือ`, 13);
+  // หัวตาราง 2 ชั้น
+  const g = [['ยกมา', 4], ['รับเข้า', 6], ['เบิกออก', 8], ['ปรับ/ตัด', 10], ['คงเหลือ', 12]];
+  for (const [t, c] of g) { ws.mergeCells(4, c, 4, c + 1); const x = ws.getCell(4, c); x.value = t; x.font = { name:XF, size:10, bold:true, color:{ argb:XC.white } }; x.fill = xfill(XC.ink); x.alignment = { horizontal:'center' }; }
+  for (let c = 1; c <= 3; c++) { ws.mergeCells(4, c, 5, c); }
+  const end = xTable(ws, 5, ['รหัส', 'ชื่ออะไหล่', 'หน่วย', 'จำนวน', 'มูลค่า', 'จำนวน', 'มูลค่า', 'จำนวน', 'มูลค่า', 'จำนวน', 'มูลค่า', 'จำนวน', 'มูลค่า'],
+    rows.map(r => [r.code, S.map[r.code]?.name || r.code, S.map[r.code]?.unit || '', r.oq, +r.ov.toFixed(2), r.iq, +r.iv.toFixed(2), r.uq, +r.uv.toFixed(2), r.aq, +r.av.toFixed(2), r.cq, +r.cv.toFixed(2)]),
+    ['', '', '', Q, M2, Q, M2, Q, M2, Q, M2, Q, M2], { wrap:[false, true], bold:[false, false, false, false, false, false, false, false, false, false, false, true, true] });
+  ['รหัส', 'ชื่ออะไหล่', 'หน่วย'].forEach((t, i) => { ws.getCell(4, i + 1).value = t; ws.getCell(4, i + 1).alignment = { vertical:'middle' }; });
+  const T = F.tot;
+  xTotal(ws, end, 6, end - 1, 'รวม', [[4, Q, T.oq], [5, M2, T.ov], [6, Q, T.iq], [7, M2, T.iv], [8, Q, T.uq], [9, M2, T.uv], [10, Q, T.aq], [11, M2, T.av], [12, Q, T.cq], [13, M2, T.cv]], 13);
+  if (F.partial) { ws.mergeCells(end + 2, 1, end + 2, 13); const x = ws.getCell(end + 2, 1); x.value = `หมายเหตุ: ระบบเริ่มนับยอดคงเหลือตั้งแต่ ${th(F.firstOB)} (ยอดยกมาจาก Excel นับเป็น "รับเข้า") ช่วงก่อนหน้านั้นมีเฉพาะรายการเบิกจาก Excel`; x.font = { name:XF, size:9, italic:true, color:{ argb:XC.mut } }; }
+  ws.autoFilter = { from:{ row:5, column:1 }, to:{ row:end - 1, column:13 } }; ws.views = [{ state:'frozen', ySplit:5, xSplit:2, showGridLines:false }]; ws.pageSetup.printTitlesRow = '4:5';
+}
+
 function stockSheets(wb, d) {
   const bal = balanceAt(d), by = {};
   for (const { l, left } of bal) { const o = by[l.item] || (by[l.item] = { q:0, v:0 }); o.q += left; o.v += left * l.cost; }
@@ -664,9 +724,10 @@ async function exportXlsx(o = {}) {
     await document.fonts?.ready;
     const d = o.asOf || today(), p = o.period || d.slice(0, 4); asOf = d;
     const all = outs().filter(x => x.move_date <= d);
-    const wb = new ExcelJS.Workbook(); wb.creator = 'สต็อกอะไหล่'; wb.created = new Date();
+    const wb = new ExcelJS.Workbook(); wb.creator = 'สต็อกอะไหล่'; wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
     dashSheet(wb, all, d);
     slipSheet(wb, slipRows(p).filter(x => x.move_date <= d), p, d);
+    flowSheet(wb, p, d);
     stockSheets(wb, d);
     traceSheet(wb, d);
     const buf = await wb.xlsx.writeBuffer();
@@ -902,10 +963,12 @@ addEventListener('scroll', () => tipEl.classList.remove('show'), { passive: true
 
 document.addEventListener('submit', e => { if (e.target.id === 'lf') onLogin(e); else if (e.target.id === 'uf') createUser(e); });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-item],[data-f],[data-t],[data-k],[data-m],[data-add],[data-pick],[data-inc],[data-dec],[data-rm],[data-lm],[data-void],[data-retry],[data-drop],[data-uact],#saveI,#saveR');
+  const t = e.target.closest('[data-act],[data-item],[data-f],[data-t],[data-k],[data-m],[data-add],[data-pick],[data-inc],[data-dec],[data-rm],[data-lm],[data-void],[data-retry],[data-drop],[data-uact],[data-st],[data-sf],#saveI,#saveR');
   if (!t) return;
   const d = t.dataset;
   if (d.uact) return userAct(d);
+  if (d.st) { stab = d.st; vSlip(); return; }
+  if (d.sf) { sflt = d.sf; vSlip(); return; }
   if (t.id === 'saveI') return saveIssue();
   if (t.id === 'saveR') return saveRecv();
   if (d.lm) return showLogin(d.lm);

@@ -1,5 +1,5 @@
 // ให้แอปเปิดได้ทันทีและใช้ได้ตอนไม่มีเน็ต: ไฟล์ของแอปเปิดจากแคชก่อน แล้วอัปเดตเบื้องหลัง
-const V = 'store-v7';
+const V = 'store-v8';
 const FILES = ['./', 'index.html', 'app.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
