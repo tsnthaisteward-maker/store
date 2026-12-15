@@ -12,7 +12,51 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0c3242);--ink:light-dark(#06222e,#e6f4f9);--mut:light-dark(#3f6170,#9dbcc8);--line:light-dark(#bcdce8,#1f4b5d);--pink:#ff2e7e;--rail:#06222e;--soft:light-dark(#eef8fb,#0a2b39)}
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0c3242);--ink:light-dark(#06222e,#e6f4f9);--mut:light-dark(#3f6170,#9dbcc8);--line:light-dark(#bcdce8,#1f4b5d);--pink:#ff2e7e;--rail:#06222e;--soft:light-dark(#eef8fb,#0a2b39);
+ /* สีกราฟ 4 ประเภทงาน: ลำดับคงที่ ตรวจแล้วว่าแยกได้สำหรับคนตาบอดสี (สว่าง/มืด) */
+ --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+ --grid:light-dark(#e3eff4,#17414f);--axis:light-dark(#9fbfcc,#3a6676)}
+.s1{background:var(--s1)}.s2{background:var(--s2)}.s3{background:var(--s3)}.s4{background:var(--s4)}
+.figs.kpi{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.kpi div{display:flex;flex-direction:column;gap:4px;padding:16px 18px}
+.kpi b{font-size:clamp(24px,2.6vw,34px)}
+.kpi .dl{color:var(--ink)}.kpi .dl b{display:inline;font-family:inherit;font-size:13px;font-weight:700;line-height:1}
+.kpi .hot:hover{background:var(--soft)}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}
+.lg span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.trend{display:grid;grid-template-columns:auto 1fr;grid-template-rows:240px auto;column-gap:8px;margin-top:18px}
+.ty{position:relative;width:34px}.ty span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.tp{position:relative;display:flex;align-items:flex-end;gap:clamp(4px,1.2vw,14px);border-bottom:1px solid var(--axis)}
+.gl{position:absolute;left:0;right:0;height:1px;background:var(--grid)}
+.tc{all:unset;position:relative;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;border-radius:6px 6px 0 0;min-width:0}
+.tc:hover,.tc:focus-visible{background:var(--soft)}.tc:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.stk{width:min(100%,46px);display:flex;flex-direction:column-reverse;gap:2px;border-radius:4px 4px 0 0;overflow:hidden;min-height:0}
+.stk i{display:block;min-height:1px}
+.tt{font:600 12px/1.6 "Space Grotesk",sans-serif;color:var(--ink)}
+.tx{grid-column:2;display:flex;gap:clamp(4px,1.2vw,14px);padding-top:6px}
+.tx span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.tx .on{color:var(--pink);font-weight:700}
+.tc.on .stk{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--pink)}
+#tip{position:fixed;z-index:40;pointer-events:none;background:var(--ink);color:var(--card);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.55;white-space:pre-line;opacity:0;transition:opacity .12s;max-width:260px;font-variant-numeric:tabular-nums}
+#tip.show{opacity:1}
+.tbl{margin-top:14px}.tbl summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:32px}
+.tbl table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.tbl th,.tbl td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));margin-bottom:0;align-items:start}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.hb{display:grid;gap:12px}
+.hr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}
+.hr[data-item]{cursor:pointer;border-radius:8px}.hr[data-item]:hover .hl span{text-decoration:underline}
+.hl{display:flex;gap:8px;align-items:baseline;font-size:14px;line-height:1.35}
+.hl span{overflow-wrap:anywhere}.hl small{display:block;font-size:12px}
+.hv{text-align:right;font-size:14px;font-weight:600;white-space:nowrap}.hv small{font-weight:400;font-size:12px;margin-left:6px}
+.ht{grid-column:1/-1;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.ht i{display:block;height:100%;background:var(--ink);border-radius:0 4px 4px 0}
+.ht i.s1{background:var(--s1)}.ht i.s2{background:var(--s2)}.ht i.s3{background:var(--s3)}.ht i.s4{background:var(--s4)}
+@media(max-width:599px){.trend{grid-template-rows:200px auto}.ty{width:28px}.tt{font-size:10px}.tx span{font-size:10px}.tp,.tx{gap:3px}}
+@media print{#tip{display:none}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-columns:220px minmax(0,1fr)}
@@ -29,7 +73,7 @@ aside a:hover{background:#ffffff14}
 aside a.on{background:#ffffff1f;font-weight:700}
 aside a.go{background:var(--pink);color:#fff;font-weight:700}
 aside svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-main{padding:0 max(4vw,16px) 48px;max-width:1240px;width:100%}
+main{padding:0 max(3vw,16px) 48px;max-width:1480px;width:100%}
 .top{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:14px 0}
 .pill{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px;background:var(--card);display:flex;gap:6px;align-items:center;min-height:36px}
 .dot{width:8px;height:8px;border-radius:50%;background:#18a058}

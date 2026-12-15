@@ -31,7 +31,7 @@ let me = null;                    // {id,email,name,role}
 let srv = { items:{}, lots:{}, moves:{}, cursor:null };   // ข้อมูลจากเซิร์ฟเวอร์
 let queue = [];                   // งานที่รอส่ง (บันทึกแบบทันที ส่งเบื้องหลัง)
 let S = null;                     // ข้อมูลที่แสดง (เซิร์ฟเวอร์ + งานที่รอส่ง)
-let cur = 'home', sel = null, showN = 100, filt = 'all', q = '', tq = '', tk = 'all', rm = 'all', asOf = today();
+let cur = 'home', sel = null, showN = 100, filt = 'all', q = '', tq = '', tk = 'all', rm = today().slice(0,7), asOf = today();
 let cart = [], form = { cust:'', type:'เช่า', tech:'', date:today(), note:'' };
 let rcv = { code:'', isNew:false, name:'', unit:'ชิ้น', qty:1, cost:'', src:'TSN', ref:'', date:today() };
 let lastUndo = null, tmr = null, pulling = false, again = false, flushing = false, online = navigator.onLine, saveT = null;
@@ -41,13 +41,14 @@ const canEdit = () => me && (me.role === 'admin' || me.role === 'edit');
 /* ================= คำนวณข้อมูลที่แสดง ================= */
 function fifoOf(i, qty) { const r = []; let n = qty; for (const l of i.lots) { if (n <= 0) break; if (l.left > 0) { const t = Math.min(n, l.left); r.push({ lot:l, take:t }); n -= t; } } return r; }
 
+const ALIAS = { 'ชาญณณงค์':'ชาญณรงค์' };   // ชื่อช่างที่พิมพ์ผิดใน Excel
 function derive() {
   const items = {}, lots = {};
   for (const i of Object.values(srv.items)) items[i.code] = { ...i, min:+i.min_qty, lots:[], qty:0, val:0 };
   for (const l of Object.values(srv.lots)) { const x = { ...l, qty:+l.qty, left:+l.left_qty, cost:+l.cost }; lots[l.id] = x; items[l.item] && items[l.item].lots.push(x); }
   const sortLots = i => i.lots.sort((a,b) => a.recv_date < b.recv_date ? -1 : a.recv_date > b.recv_date ? 1 : a.id < b.id ? -1 : 1);
   Object.values(items).forEach(sortLots);
-  let moves = Object.values(srv.moves).map(m => ({ ...m, qty:+m.qty, cost:+m.cost, price: m.price == null ? null : +m.price }));
+  let moves = Object.values(srv.moves).map(m => ({ ...m, tech: ALIAS[m.tech] || m.tech, qty:+m.qty, cost:+m.cost, price: m.price == null ? null : +m.price }));
   // ใส่งานที่ยังไม่ถึงเซิร์ฟเวอร์ ให้หน้าจอเปลี่ยนทันที
   for (const op of queue) {
     if (op.status === 'err') continue;
@@ -316,29 +317,116 @@ function traceRes() {
   $('#tres').innerHTML = `<small style="display:block;margin:0 4px 8px">${nf(a.length)} รายการ</small><div class="list">${a.slice(0, showN).map(mvRow).join('') || '<p class="empty">ไม่พบรายการ</p>'}</div>${a.length > showN ? `<p style="text-align:center"><button data-act="more">แสดงเพิ่ม</button></p>` : ''}`;
 }
 
+/* ---------- แดชบอร์ดผู้จัดการ ---------- */
+const JT = ['เช่า','ขาย','ซ่อม/อื่นๆ','ซาก/ปรับปรุง'];          // ลำดับสีคงที่ ไม่เปลี่ยนตามยอด
+const jt = t => JT.includes(t) ? t : 'ซ่อม/อื่นๆ';
+const mAdd = (ym, n) => { const d = new Date(+ym.slice(0,4), +ym.slice(5,7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); };
+const mName = ym => TM[+ym.slice(5,7)-1] + ' ' + String(+ym.slice(0,4)+543).slice(2);
+const mEnd = ym => ym + '-' + String(new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate()).padStart(2,'0');
+const kfmt = v => v >= 1e6 ? (v/1e6).toFixed(1).replace(/\.0$/,'') + 'M' : v >= 1000 ? Math.round(v/1000) + 'k' : String(Math.round(v));
+const sumOf = (a, f) => a.reduce((s,x) => s + f(x), 0);
+const cv = x => x.qty * x.cost;
+const valAt = d => sumOf(balanceAt(d), b => b.left * b.l.cost);
+function dl(now, prev, what) {
+  if (!prev) return `<small>ไม่มีข้อมูล${what}ให้เทียบ</small>`;
+  const p = (now - prev) / prev * 100;
+  return `<small class="dl"><b>${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(p && Math.abs(p) < 10 ? 1 : 0)}%</b> จาก${what} ${baht(prev)}</small>`;
+}
+function hbars(rows, opt = {}) {
+  const mx = Math.max(1, ...rows.map(r => r.v));
+  return rows.length ? `<div class="hb">${rows.map(r => `<div class="hr" ${r.code ? `data-item="${esc(r.code)}" tabindex="0"` : ''}><div class="hl">${r.sw ? `<i class="sw s${r.sw}"></i>` : ''}<span>${esc(r.k)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span></div><div class="hv num">${baht(r.v)}${opt.pct ? `<small>${Math.round(r.v / opt.pct * 100)}%</small>` : ''}</div><div class="ht"><i class="${r.sw ? 's' + r.sw : ''}" style="width:${(r.v/mx*100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '<p class="empty">ไม่มีข้อมูลในช่วงนี้</p>';
+}
+
 function vReports() {
-  const all = outs(), months = [...new Set(all.map(x => x.move_date.slice(0,7)))].sort().reverse();
-  const a = rm === 'all' ? all : all.filter(x => x.move_date.startsWith(rm));
-  const cost = a.reduce((s,x) => s + x.qty*x.cost, 0), sold = a.filter(x => x.price), rev = sold.reduce((s,x) => s + x.qty*x.price, 0), sc = sold.reduce((s,x) => s + x.qty*x.cost, 0);
-  const adj = S.moves.filter(m => !m.void && m.kind === 'ADJ' && (rm === 'all' || m.move_date.startsWith(rm))).reduce((s,m) => s + m.qty*m.cost, 0);
+  const all = outs(), t = today(), curM = t.slice(0,7), day = t.slice(8,10);
+  const months = [...new Set([curM, ...all.map(x => x.move_date.slice(0,7))])].sort().reverse();
+  if (rm !== 'all' && !months.includes(rm)) rm = curM;
+  const yr = rm === 'all', isCur = rm === curM, pm = yr ? null : mAdd(rm, -1);
+  const a = yr ? all : all.filter(x => x.move_date.startsWith(rm));
+  // เดือนปัจจุบันยังไม่จบ → เทียบช่วงวันเดียวกันของเดือนก่อน ไม่ใช่ทั้งเดือน
+  const b = yr ? [] : all.filter(x => x.move_date.startsWith(pm) && (!isCur || x.move_date.slice(8,10) <= day));
+  const pLabel = yr ? 'ทุกเดือนที่มีข้อมูล' : isCur ? `1–${+day} ${mName(rm)}` : 'ทั้งเดือน ' + mName(rm);
+  const prevWhat = isCur ? ` 1–${+day} ${mName(pm)}` : ' ' + mName(pm);
+  const cost = sumOf(a, cv), costP = sumOf(b, cv);
+  const sold = a.filter(x => x.price), rev = sumOf(sold, x => x.qty * x.price), sc = sumOf(sold, cv);
+  const revP = sumOf(b.filter(x => x.price), x => x.qty * x.price);
+  const adj = sumOf(S.moves.filter(m => !m.void && m.kind === 'ADJ' && (yr || m.move_date.startsWith(rm))), cv);
+
+  // มูลค่าคงเหลือ: ปลายช่วงที่เลือก เทียบสิ้นเดือนก่อน (เฉพาะเมื่อมียอดยกมาแล้ว)
+  const firstOB = S.lots.reduce((m, l) => !m || l.recv_date < m ? l.recv_date : m, null) || t;
+  const valOk = yr || isCur || mEnd(rm) >= firstOB, val = yr || isCur ? sumOf(S.items, i => i.val) : valOk ? valAt(mEnd(rm)) : 0;
+  const valPDate = yr ? null : mEnd(pm), valP = valPDate && valPDate >= firstOB ? valAt(valPDate) : 0;
+
+  // สิ่งที่ต้องจัดการ: คิดจากการใช้ 6 เดือนล่าสุด
+  const since = mAdd(curM, -5) + '-01', use6 = {}, last = {};
+  for (const x of all) { if (x.move_date >= since) use6[x.item] = (use6[x.item]||0) + x.qty; if (!last[x.item] || x.move_date > last[x.item]) last[x.item] = x.move_date; }
+  const reorder = S.items.filter(i => i.active !== false && use6[i.code] && (i.qty <= i.min || i.qty < use6[i.code] / 6))
+    .map(i => ({ i, rate: use6[i.code] / 6 })).sort((p, q) => p.i.qty / p.rate - q.i.qty / q.rate || q.rate - p.rate);
+  const dead = S.items.filter(i => i.qty > 0 && !(last[i.code] >= since)).sort((p, q) => q.val - p.val), deadV = sumOf(dead, i => i.val);
+  const firstH = all.reduce((m, x) => !m || x.move_date < m ? x.move_date : m, null);
+
+  // แนวโน้ม 12 เดือน แยกประเภทงาน
+  const ms = Array.from({ length: 12 }, (_, k) => mAdd(curM, k - 11)), tr = {};
+  for (const m of ms) tr[m] = Object.fromEntries(JT.map(j => [j, 0]));
+  for (const x of all) { const m = x.move_date.slice(0,7); if (tr[m]) tr[m][jt(x.job_type)] += cv(x); }
+  const tot = m => sumOf(JT, j => tr[m][j]), mx = Math.max(1, ...ms.map(tot));
+  const p10 = 10 ** Math.floor(Math.log10(mx / 3)), step = [1, 2, 5, 10].map(s => s * p10).find(s => s >= mx / 3), top = Math.ceil(mx / step) * step;
+  const ticks = []; for (let v = 0; v <= top + 1e-6; v += step) ticks.push(v);
+  const tipOf = m => `${mName(m)} · รวม ${baht(tot(m))}\n` + JT.filter(j => tr[m][j]).map(j => `${j}  ${baht(tr[m][j])}`).join('\n');
+
+  const byType = JT.map((j, k) => ({ k: j, v: sumOf(a.filter(x => jt(x.job_type) === j), cv), sw: k + 1 })).filter(r => r.v);
+  const byTech = group(a, x => x.tech, cv).slice(0, 8).map(([k, v]) => ({ k, v }));
+  const topIt = {}; for (const x of a) { const o = topIt[x.item] || (topIt[x.item] = { k: iname(x), code: x.item, v: 0, q: 0 }); o.v += cv(x); o.q += x.qty; }
+  const topRows = Object.values(topIt).sort((p, q) => q.v - p.v).slice(0, 8).map(r => ({ ...r, sub: `${r.code} · เบิก ${nf(r.q)} ${S.map[r.code]?.unit || ''}` }));
   const bySrc = {}; for (const i of S.items) bySrc[i.src || 'ไม่ระบุ'] = (bySrc[i.src || 'ไม่ระบุ']||0) + i.val;
-  view.innerHTML = `<div class="between"><h1>รายงาน</h1><select id="rm" style="width:auto" aria-label="ช่วงเวลา"><option value="all">ทั้งหมด</option>${months.map(m => `<option value="${m}" ${rm === m ? 'selected' : ''}>${TM[+m.slice(5)-1]} ${+m.slice(0,4)+543}</option>`).join('')}</select></div>
-  <div class="figs">
-   <div><small>ต้นทุนที่เบิกออก</small><b>${baht(cost)}</b><small>${nf(a.length)} รายการ</small></div>
-   <div><small>ยอดขายอะไหล่</small><b>${baht(rev)}</b><small>${nf(sold.length)} รายการที่มีราคาขาย</small></div>
-   <div class="hot"><small>กำไรขั้นต้นจากการขาย</small><b>${baht(rev - sc)}</b><small>${rev ? Math.round((rev - sc)/rev*100) + '% ของยอดขาย' : ''}</small></div>
-   <div><small>ตัดสต็อก/ชำรุด</small><b>${baht(adj)}</b><small>มูลค่าทุน</small></div>
+  const cover = r => r.i.qty <= 0 ? '<span class="tag out">หมดแล้ว</span>' : `<small>พอใช้ ~${r.i.qty / r.rate < 1 ? Math.max(1, Math.round(r.i.qty / r.rate * 30)) + ' วัน' : (r.i.qty / r.rate).toFixed(1) + ' เดือน'}</small>`;
+
+  view.innerHTML = `<div class="between"><div><h1>ภาพรวมผู้จัดการ</h1><p class="mut" style="margin:0">ช่วง: ${pLabel} · ข้อมูลล่าสุด ${th(all[0]?.move_date || t)}</p></div>
+   <select id="rm" style="width:auto" aria-label="เลือกช่วงเวลา">${months.map(m => `<option value="${m}" ${rm === m ? 'selected' : ''}>${TM[+m.slice(5)-1]} ${+m.slice(0,4)+543}${m === curM ? ' (เดือนนี้)' : ''}</option>`).join('')}<option value="all" ${yr ? 'selected' : ''}>ทั้งหมด</option></select></div>
+
+  <div class="figs kpi">
+   <div><small>มูลค่าสต็อกคงเหลือ${yr || isCur ? ' (ตอนนี้)' : ' ณ สิ้น ' + mName(rm)}</small><b>${valOk ? baht(val) : '—'}</b>${!valOk ? `<small>เริ่มนับยอดคงเหลือ ${th(firstOB)}</small>` : yr ? `<small>${nf(S.items.filter(i => i.qty > 0).length)} รหัสที่มีของ</small>` : dl(val, valP, 'สิ้น ' + mName(pm))}</div>
+   <div><small>ต้นทุนอะไหล่ที่เบิกออก</small><b>${baht(cost)}</b>${yr ? `<small>${nf(a.length)} รายการ</small>` : dl(cost, costP, prevWhat)}</div>
+   <div><small>ยอดขายอะไหล่</small><b>${baht(rev)}</b>${yr ? '' : dl(rev, revP, prevWhat)}<small>กำไรขั้นต้น ${baht(rev - sc)}${rev ? ' (' + Math.round((rev - sc) / rev * 100) + '%)' : ''} · คิดจาก ${nf(sold.length)} รายการที่ใส่ราคาขาย</small></div>
+   <div class="hot" data-act="goact" style="cursor:pointer"><small>ต้องสั่งซื้อ</small><b>${nf(reorder.length)} <span style="font-size:.55em">รหัส</span></b><small>เงินจมในของไม่เคลื่อนไหว ${baht(deadV)} · ดูรายการ ↓</small></div>
   </div>
-  <div class="grid">
-   <div class="card"><h2>ต้นทุนเบิกตามประเภทงาน</h2>${bars(group(a, x => x.job_type, x => x.qty*x.cost), v => baht(v))}</div>
-   <div class="card"><h2>ต้นทุนเบิกตามผู้เบิก</h2>${bars(group(a, x => x.tech, x => x.qty*x.cost).slice(0, 8), v => baht(v))}</div>
-   <div class="card"><h2>อะไหล่ที่ใช้ต้นทุนสูงสุด</h2>${bars(group(a, iname, x => x.qty*x.cost).slice(0, 8), v => baht(v))}</div>
-   <div class="card"><h2>มูลค่าคงเหลือตามแหล่งที่มา</h2>${bars(Object.entries(bySrc).sort((a,b) => b[1] - a[1]), v => baht(v))}</div>
+
+  <div class="card">
+   <div class="between" style="align-items:flex-start"><div><h2 style="margin-bottom:2px">ต้นทุนอะไหล่ที่เบิกออก รายเดือน</h2><small>12 เดือนล่าสุด แยกตามประเภทงาน · แตะแท่งเพื่อดูเดือนนั้น</small></div>
+   <div class="lg">${JT.map((j, k) => `<span><i class="sw s${k+1}"></i>${j}</span>`).join('')}</div></div>
+   <div class="trend" role="img" aria-label="กราฟต้นทุนเบิกรายเดือน ดูตัวเลขได้ในตารางด้านล่าง">
+    <div class="ty">${ticks.map(v => `<span style="bottom:${v / top * 100}%">${kfmt(v)}</span>`).join('')}</div>
+    <div class="tp">${ticks.map(v => `<i class="gl" style="bottom:${v / top * 100}%"></i>`).join('')}
+     ${ms.map(m => `<button class="tc ${m === rm ? 'on' : ''}" data-act="mon" data-v="${m}" data-tip="${esc(tipOf(m))}" aria-label="${esc(tipOf(m))}"><span class="tt num">${m === rm && tot(m) ? kfmt(tot(m)) : ''}</span><span class="stk" style="height:${(tot(m) / top * 100).toFixed(2)}%">${JT.map((j, k) => tr[m][j] ? `<i class="s${k+1}" style="flex:${tr[m][j]} 0 0"></i>` : '').join('')}</span></button>`).join('')}</div>
+    <div class="tx">${ms.map(m => `<span class="${m === rm ? 'on' : ''}">${TM[+m.slice(5)-1]}</span>`).join('')}</div>
+   </div>
+   <details class="tbl"><summary>ดูเป็นตาราง</summary><div style="overflow-x:auto"><table><thead><tr><th>เดือน</th>${JT.map(j => `<th>${j}</th>`).join('')}<th>รวม</th></tr></thead><tbody>${ms.map(m => `<tr><td>${mName(m)}</td>${JT.map(j => `<td class="num">${baht(tr[m][j])}</td>`).join('')}<td class="num"><b>${baht(tot(m))}</b></td></tr>`).join('')}</tbody></table></div></details>
   </div>
-  <div class="card"><h2>ดาวน์โหลด Excel</h2>
+
+  <div class="grid g2" id="act">
+   <div class="card"><div class="between"><h2>ต้องสั่งซื้อ</h2><small>${nf(reorder.length)} รหัส</small></div>
+    <p class="note" style="margin:-6px 0 10px">ของที่เบิกใน 6 เดือนล่าสุด แล้วเหลือไม่ถึงจุดสั่งซื้อ หรือไม่พอใช้อีก 1 เดือน เรียงจากของที่จะหมดก่อน</p>
+    <div class="list">${reorder.slice(0, 10).map(r => `<div class="row" tabindex="0" data-item="${esc(r.i.code)}"><div><b>${esc(r.i.name)}</b><br><small>${esc(r.i.code)} · ใช้เฉลี่ย ${nf(+r.rate.toFixed(1))} ${esc(r.i.unit)}/เดือน</small></div><div class="r"><b class="num">${nf(r.i.qty)}</b> <small>${esc(r.i.unit)}</small><br>${cover(r)}</div></div>`).join('') || '<p class="empty">ไม่มีของที่ต้องสั่ง</p>'}</div>
+    ${reorder.length > 10 ? `<p class="note">และอีก ${reorder.length - 10} รหัส ดูทั้งหมดที่หน้าสต็อก</p>` : ''}</div>
+   <div class="card"><div class="between"><h2>ของไม่เคลื่อนไหว (เงินจม)</h2><small>${baht(deadV)}</small></div>
+    <p class="note" style="margin:-6px 0 10px">มีของแต่ไม่ได้เบิกเลยตั้งแต่ ${th(since)} · ${nf(dead.length)} รหัส เรียงตามมูลค่า</p>
+    <div class="list">${dead.slice(0, 10).map(i => `<div class="row" tabindex="0" data-item="${esc(i.code)}"><div><b>${esc(i.name)}</b><br><small>${esc(i.code)} · ${last[i.code] ? 'เบิกล่าสุด ' + th(last[i.code]) : 'ไม่มีการเบิกตั้งแต่ ' + th(firstH)}</small></div><div class="r"><b class="num">${baht(i.val)}</b><br><small>${nf(i.qty)} ${esc(i.unit)}</small></div></div>`).join('') || '<p class="empty">ไม่มี</p>'}</div>
+    ${dead.length > 10 ? `<p class="note">และอีก ${dead.length - 10} รหัส รวมอยู่ในไฟล์ Excel</p>` : ''}</div>
+  </div>
+
+  <h2 style="margin:28px 0 12px">รายละเอียดช่วง ${pLabel}</h2>
+  <div class="grid g3">
+   <div class="card"><h2>ตามประเภทงาน</h2>${hbars(byType, { pct: cost })}${adj ? `<p class="note">ตัดสต็อก/ชำรุด/สูญหาย ${baht(adj)} (ไม่รวมในยอดข้างบน)</p>` : ''}</div>
+   <div class="card"><h2>ตามผู้เบิก</h2>${hbars(byTech, { pct: cost })}</div>
+   <div class="card"><h2>อะไหล่ที่ใช้ต้นทุนสูงสุด</h2>${hbars(topRows)}</div>
+  </div>
+  <div class="grid g2">
+   <div class="card"><h2>มูลค่าคงเหลือตามแหล่งที่มา</h2>${hbars(Object.entries(bySrc).sort((p, q) => q[1] - p[1]).map(([k, v]) => ({ k, v })), { pct: sumOf(S.items, i => i.val) })}</div>
+  <div class="card" style="margin-bottom:16px"><h2>ดาวน์โหลด Excel</h2>
    <div class="form"><div><label for="asof">ยอดคงเหลือ ณ วันที่</label><input type="date" id="asof" value="${esc(asOf)}"></div></div>
    <p class="note">ไฟล์มี 4 แผ่น: คงเหลือรายล็อต, สรุปรายรหัส, รายการเบิก (ตามช่วงที่เลือกด้านบน), เส้นทางทั้งหมด</p>
-   <button class="ink" data-act="xlsx" style="margin-top:10px">ดาวน์โหลด Excel</button></div>`;
+   <button class="ink" data-act="xlsx" style="margin-top:10px">ดาวน์โหลด Excel</button></div>
+  </div>`;
 }
 
 /* ยอด ณ วันที่ใดก็ได้ = จำนวนรับ − ที่ออกไปจนถึงวันนั้น */
@@ -543,6 +631,21 @@ function fillLists() {
 }
 
 /* ================= เหตุการณ์ ================= */
+/* ทูลทิปของกราฟ (เมาส์ชี้หรือกด Tab ไปที่แท่ง) */
+const tipEl = document.createElement('div'); tipEl.id = 'tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl);
+function tipFor(e) {
+  const el = e.target.closest?.('[data-tip]');
+  if (!el) { tipEl.classList.remove('show'); return; }
+  tipEl.textContent = el.dataset.tip; tipEl.classList.add('show');
+  const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  const st = el.querySelector('.stk')?.getBoundingClientRect(), anchor = st && st.height ? st.top : r.top + r.height / 2;
+  tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tipEl.style.top = (anchor - h - 10 < 8 ? r.bottom + 8 : anchor - h - 10) + 'px';
+}
+document.addEventListener('pointerover', tipFor);
+document.addEventListener('focusin', tipFor);
+addEventListener('scroll', () => tipEl.classList.remove('show'), { passive: true });
+
 document.addEventListener('submit', e => { if (e.target.id === 'lf') onLogin(e); });
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act],[data-item],[data-f],[data-t],[data-k],[data-m],[data-add],[data-pick],[data-inc],[data-dec],[data-rm],[data-lm],[data-void],[data-retry],[data-drop],#saveI,#saveR');
@@ -573,6 +676,8 @@ document.addEventListener('click', async e => {
   else if (a === 'adj') adjust();
   else if (a === 'rclr') { rcv.code = ''; vReceive(); }
   else if (a === 'xlsx') exportXlsx();
+  else if (a === 'mon') { rm = d.v; tipEl.classList.remove('show'); vReports(); }
+  else if (a === 'goact') $('#act')?.scrollIntoView({ behavior: 'smooth' });
   else if (a === 'scan') scan();
   else if (a === 'camoff') stopScan();
   else if (a === 'sync') { flush(); pull(); }
