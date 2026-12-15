@@ -337,6 +337,17 @@ function hbars(rows, opt = {}) {
   return rows.length ? `<div class="hb">${rows.map(r => `<div class="hr" ${r.code ? `data-item="${esc(r.code)}" tabindex="0"` : ''}><div class="hl">${r.sw ? `<i class="sw s${r.sw}"></i>` : ''}<span>${esc(r.k)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span></div><div class="hv num">${baht(r.v)}${opt.pct ? `<small>${Math.round(r.v / opt.pct * 100)}%</small>` : ''}</div><div class="ht"><i class="${r.sw ? 's' + r.sw : ''}" style="width:${(r.v/mx*100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '<p class="empty">ไม่มีข้อมูลในช่วงนี้</p>';
 }
 
+/* สิ่งที่ต้องจัดการ: คิดจากการใช้ 6 เดือนล่าสุด (ใช้ทั้งหน้าจอและไฟล์ Excel) */
+function needs(all, curM) {
+  const since = mAdd(curM, -5) + '-01', use6 = {}, last = {};
+  for (const x of all) { if (x.move_date >= since) use6[x.item] = (use6[x.item]||0) + x.qty; if (!last[x.item] || x.move_date > last[x.item]) last[x.item] = x.move_date; }
+  const reorder = S.items.filter(i => i.active !== false && use6[i.code] && (i.qty <= i.min || i.qty < use6[i.code] / 6))
+    .map(i => ({ i, rate: use6[i.code] / 6 })).sort((p, q) => p.i.qty / p.rate - q.i.qty / q.rate || q.rate - p.rate);
+  const dead = S.items.filter(i => i.qty > 0 && !(last[i.code] >= since)).sort((p, q) => q.val - p.val);
+  const firstH = all.reduce((m, x) => !m || x.move_date < m ? x.move_date : m, null);
+  return { since, last, reorder, dead, deadV: sumOf(dead, i => i.val), firstH };
+}
+
 function vReports() {
   const all = outs(), t = today(), curM = t.slice(0,7), day = t.slice(8,10);
   const months = [...new Set([curM, ...all.map(x => x.move_date.slice(0,7))])].sort().reverse();
@@ -357,13 +368,7 @@ function vReports() {
   const valOk = yr || isCur || mEnd(rm) >= firstOB, val = yr || isCur ? sumOf(S.items, i => i.val) : valOk ? valAt(mEnd(rm)) : 0;
   const valPDate = yr ? null : mEnd(pm), valP = valPDate && valPDate >= firstOB ? valAt(valPDate) : 0;
 
-  // สิ่งที่ต้องจัดการ: คิดจากการใช้ 6 เดือนล่าสุด
-  const since = mAdd(curM, -5) + '-01', use6 = {}, last = {};
-  for (const x of all) { if (x.move_date >= since) use6[x.item] = (use6[x.item]||0) + x.qty; if (!last[x.item] || x.move_date > last[x.item]) last[x.item] = x.move_date; }
-  const reorder = S.items.filter(i => i.active !== false && use6[i.code] && (i.qty <= i.min || i.qty < use6[i.code] / 6))
-    .map(i => ({ i, rate: use6[i.code] / 6 })).sort((p, q) => p.i.qty / p.rate - q.i.qty / q.rate || q.rate - p.rate);
-  const dead = S.items.filter(i => i.qty > 0 && !(last[i.code] >= since)).sort((p, q) => q.val - p.val), deadV = sumOf(dead, i => i.val);
-  const firstH = all.reduce((m, x) => !m || x.move_date < m ? x.move_date : m, null);
+  const { since, last, reorder, dead, deadV, firstH } = needs(all, curM);
 
   // แนวโน้ม 12 เดือน แยกประเภทงาน
   const ms = Array.from({ length: 12 }, (_, k) => mAdd(curM, k - 11)), tr = {};
@@ -382,7 +387,7 @@ function vReports() {
   const cover = r => r.i.qty <= 0 ? '<span class="tag out">หมดแล้ว</span>' : `<small>พอใช้ ~${r.i.qty / r.rate < 1 ? Math.max(1, Math.round(r.i.qty / r.rate * 30)) + ' วัน' : (r.i.qty / r.rate).toFixed(1) + ' เดือน'}</small>`;
 
   view.innerHTML = `<div class="between"><div><h1>ภาพรวมผู้จัดการ</h1><p class="mut" style="margin:0">ช่วง: ${pLabel} · ข้อมูลล่าสุด ${th(all[0]?.move_date || t)}</p></div>
-   <select id="rm" style="width:auto" aria-label="เลือกช่วงเวลา">${months.map(m => `<option value="${m}" ${rm === m ? 'selected' : ''}>${TM[+m.slice(5)-1]} ${+m.slice(0,4)+543}${m === curM ? ' (เดือนนี้)' : ''}</option>`).join('')}<option value="all" ${yr ? 'selected' : ''}>ทั้งหมด</option></select></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#slip">สรุปใบเบิก →</a><select id="rm" style="width:auto" aria-label="เลือกช่วงเวลา">${months.map(m => `<option value="${m}" ${rm === m ? 'selected' : ''}>${TM[+m.slice(5)-1]} ${+m.slice(0,4)+543}${m === curM ? ' (เดือนนี้)' : ''}</option>`).join('')}<option value="all" ${yr ? 'selected' : ''}>ทั้งหมด</option></select></div></div>
 
   <div class="figs kpi">
    <div><small>มูลค่าสต็อกคงเหลือ${yr || isCur ? ' (ตอนนี้)' : ' ณ สิ้น ' + mName(rm)}</small><b>${valOk ? baht(val) : '—'}</b>${!valOk ? `<small>เริ่มนับยอดคงเหลือ ${th(firstOB)}</small>` : yr ? `<small>${nf(S.items.filter(i => i.qty > 0).length)} รหัสที่มีของ</small>` : dl(val, valP, 'สิ้น ' + mName(pm))}</div>
@@ -425,6 +430,37 @@ function vReports() {
   </div>`;
 }
 
+/* ---------- สรุปใบเบิก รายเดือน / รายปี ---------- */
+let sp = today().slice(0,7);
+const spName = p => p.length === 4 ? 'ทั้งปี ' + (+p + 543) : TM[+p.slice(5)-1] + ' ' + (+p.slice(0,4) + 543);
+function slipRows(p) { return outs().filter(x => x.move_date.startsWith(p)).sort((a, b) => a.move_date < b.move_date ? -1 : a.move_date > b.move_date ? 1 : String(a.doc).localeCompare(String(b.doc)) || (+a.id||0) - (+b.id||0)); }
+function slipTable(rows, p) {
+  const tr = x => `<tr><td>${th(x.move_date)}<br><small>${esc(x.pending ? 'รอซิงก์' : x.doc)}</small></td><td>${esc(x.to_txt)}<br><small>${esc(x.job_type || '')}</small></td><td>${esc(x.item)}<br><small>${esc(x.lot || '')}</small></td><td>${esc(iname(x))}</td><td class="num">${nf(x.qty)}</td><td class="num">${nf(x.cost)}</td><td class="num">${nf(+(x.qty * x.cost).toFixed(2))}</td><td>${esc(x.tech || '')}</td><td class="num">${x.price ? nf(x.price) : ''}</td></tr>`;
+  const foot = (lb, a) => `<tr class="sub"><td colspan="4">${lb} · ${nf(a.length)} รายการ</td><td class="num">${nf(sumOf(a, x => x.qty))}</td><td></td><td class="num">${nf(+sumOf(a, cv).toFixed(2))}</td><td></td><td class="num">${nf(sumOf(a, x => x.price ? x.qty * x.price : 0))}</td></tr>`;
+  let body = '';
+  if (p.length === 4) { // รายปี: แบ่งตามเดือน มียอดรวมทุกเดือน
+    const by = {}; for (const x of rows) (by[x.move_date.slice(0,7)] ||= []).push(x);
+    for (const m of Object.keys(by).sort()) body += `<tr class="mh"><td colspan="9">${spName(m)}</td></tr>` + by[m].map(tr).join('') + foot('รวม ' + spName(m), by[m]);
+  } else body = rows.map(tr).join('');
+  return `<table class="slip"><thead><tr><th>วันที่ / เลขที่</th><th>ลูกค้า / งาน</th><th>รหัส / ล็อต</th><th>ชื่ออะไหล่</th><th>จำนวน</th><th>ทุน/หน่วย</th><th>รวมทุน</th><th>ช่าง</th><th>ราคาขาย</th></tr></thead><tbody>${body || '<tr><td colspan="9" class="empty">ไม่มีรายการเบิกในช่วงนี้</td></tr>'}</tbody>${rows.length ? `<tfoot>${foot('รวมทั้งสิ้น', rows)}</tfoot>` : ''}</table>`;
+}
+function vSlip() {
+  const all = outs(), curM = today().slice(0,7);
+  const ms = [...new Set([curM, ...all.map(x => x.move_date.slice(0,7))])].sort().reverse(), ys = [...new Set(ms.map(m => m.slice(0,4)))];
+  const rows = slipRows(sp), cost = sumOf(rows, cv), rev = sumOf(rows, x => x.price ? x.qty * x.price : 0);
+  view.innerHTML = `<div class="between"><div><h1>สรุปใบเบิกอะไหล่</h1><p class="mut" style="margin:0">ประจำ ${spName(sp)} · ในสต็อก</p></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="sp" style="width:auto" aria-label="เลือกเดือนหรือปี"><optgroup label="รายเดือน">${ms.map(m => `<option value="${m}" ${sp === m ? 'selected' : ''}>${spName(m)}</option>`).join('')}</optgroup><optgroup label="รายปี">${ys.map(y => `<option value="${y}" ${sp === y ? 'selected' : ''}>${spName(y)}</option>`).join('')}</optgroup></select>
+   <button data-act="slipPrint">พิมพ์</button><button class="ink" data-act="slipXlsx">ดาวน์โหลด Excel</button></div></div>
+  <div class="figs"><div><small>จำนวนรายการ</small><b>${nf(rows.length)}</b></div><div><small>รวมต้นทุน</small><b>${baht(cost, 2)}</b></div><div><small>รวมราคาขาย</small><b>${baht(rev)}</b><small>${nf(rows.filter(x => x.price).length)} รายการที่ใส่ราคา</small></div></div>
+  <div class="card" style="padding:0;overflow-x:auto">${slipTable(rows, sp)}</div>
+  <p class="note">ไฟล์ Excel มีแผ่น "แดชบอร์ด" สรุปภาพรวมพร้อมกราฟ สำหรับนำเสนอผู้จัดการ</p>`;
+}
+function slipPrint() {
+  const rows = slipRows(sp);
+  $('#print').innerHTML = `<div class="slipdoc"><h2>สรุปใบเบิกอะไหล่ (ในสต็อก)</h2><p>ประจำ ${spName(sp)} · พิมพ์วันที่ ${th(today())}</p>${slipTable(rows, sp)}</div>`;
+  setTimeout(() => window.print(), 50);
+}
+
 /* ยอด ณ วันที่ใดก็ได้ = จำนวนรับ − ที่ออกไปจนถึงวันนั้น */
 function balanceAt(date) {
   const take = {};
@@ -433,22 +469,213 @@ function balanceAt(date) {
 }
 let xlsxP = null;
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-async function exportXlsx() {
+
+/* ---------- ไฟล์ Excel พร้อมนำเสนอ (โหลดตัวสร้างเฉพาะตอนกดดาวน์โหลด) ---------- */
+const XF = 'Tahoma', XC = { ink:'FF06222E', pink:'FFFF2E7E', soft:'FFEEF8FB', zebra:'FFF6FBFD', line:'FFBCDCE8', mut:'FF3F6170', white:'FFFFFFFF' };
+const SER = ['#257de0', '#f47230', '#00b894', '#f2a600'], SERX = SER.map(h => 'FF' + h.slice(1).toUpperCase());
+const xfill = a => ({ type:'pattern', pattern:'solid', fgColor:{ argb:a } });
+const xthin = { style:'thin', color:{ argb:XC.line } };
+const M0 = '#,##0', M2 = '#,##0.00', Q = '#,##0.##';
+const xbar = (v, mx, n = 12) => v > 0 ? '█'.repeat(Math.max(1, Math.round(v / (mx || 1) * n))) : '';
+
+function xHead(ws, title, sub, cols) {
+  ws.mergeCells(1, 1, 1, cols); ws.mergeCells(2, 1, 2, cols);
+  const t = ws.getCell(1, 1); t.value = title; t.font = { name:XF, size:16, bold:true, color:{ argb:XC.white } }; t.fill = xfill(XC.ink); t.alignment = { vertical:'middle', indent:1 };
+  ws.getRow(1).height = 32;
+  const s = ws.getCell(2, 1); s.value = sub; s.font = { name:XF, size:10, color:{ argb:XC.mut } }; s.alignment = { indent:1 };
+}
+function xSection(ws, r, text, cols) {
+  ws.mergeCells(r, 1, r, cols);
+  const c = ws.getCell(r, 1); c.value = text; c.font = { name:XF, size:12, bold:true, color:{ argb:XC.ink } };
+  c.border = { bottom:{ style:'medium', color:{ argb:XC.pink } } }; ws.getRow(r).height = 22;
+  return r + 1;
+}
+// เขียนตาราง: หัวตารางสีเข้ม แถวสลับสี เส้นบาง คืนค่าแถวถัดไป
+function xTable(ws, r, head, rows, fm = [], o = {}) {
+  head.forEach((h, i) => { const x = ws.getCell(r, 1 + i); x.value = h; x.font = { name:XF, size:10, bold:true, color:{ argb:XC.white } }; x.fill = xfill(XC.ink); x.alignment = { vertical:'middle', horizontal: fm[i] ? 'right' : 'left', wrapText:true }; });
+  ws.getRow(r).height = 20;
+  rows.forEach((row, k) => row.forEach((v, i) => {
+    const x = ws.getCell(r + 1 + k, 1 + i); x.value = v ?? null;
+    x.font = { name:XF, size:10, ...(o.color?.[i] ? { color:{ argb:o.color[i] } } : {}), ...(o.bold?.[i] ? { bold:true } : {}) };
+    if (fm[i]) x.numFmt = fm[i];
+    x.alignment = { vertical:'top', wrapText: !!o.wrap?.[i] };
+    x.border = { bottom:xthin }; if (k % 2) x.fill = xfill(XC.zebra);
+  }));
+  return r + 1 + rows.length;
+}
+function xTotal(ws, r, from, to, label, sumCols, cols) {
+  for (let i = 1; i <= cols; i++) { const x = ws.getCell(r, i); x.fill = xfill(XC.soft); x.font = { name:XF, size:10, bold:true }; x.border = { top:{ style:'medium', color:{ argb:XC.ink } } }; }
+  ws.getCell(r, 1).value = label;
+  for (const [c, fmt, res] of sumCols) { const L = ws.getColumn(c).letter, x = ws.getCell(r, c); x.value = { formula:`SUBTOTAL(109,${L}${from}:${L}${to})`, result:res }; x.numFmt = fmt; }
+}
+function xSheet(wb, name, widths, landscape) {
+  const ws = wb.addWorksheet(name, { views:[{ showGridLines:false }], pageSetup:{ paperSize:9, orientation: landscape ? 'landscape' : 'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0, margins:{ left:0.4, right:0.4, top:0.5, bottom:0.5, header:0.2, footer:0.2 } } });
+  widths.forEach((w, i) => ws.getColumn(i + 1).width = w);
+  ws.headerFooter.oddFooter = '&L&8' + name + '&R&8หน้า &P / &N';
+  return ws;
+}
+
+// กราฟแท่งซ้อน 12 เดือน วาดเป็นรูปเพื่อแปะในแผ่นแดชบอร์ด
+function chartPng(ms, tr, sel) {
+  const W = 1000, H = 360, k = 2, c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
+  const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const font = '"IBM Plex Sans Thai", Tahoma, sans-serif', L = 58, R = 12, T = 48, B = 34, pw = W - L - R, ph = H - T - B;
+  const tot = m => sumOf(JT, j => tr[m][j]), mx = Math.max(1, ...ms.map(tot));
+  const p10 = 10 ** Math.floor(Math.log10(mx / 3)), step = [1, 2, 5, 10].map(s => s * p10).find(s => s >= mx / 3), top = Math.ceil(mx / step) * step;
+  g.font = `13px ${font}`; g.textBaseline = 'middle'; let x = L;
+  JT.forEach((j, i) => { g.fillStyle = SER[i]; g.fillRect(x, 14, 12, 12); g.fillStyle = '#3f6170'; g.fillText(j, x + 18, 21); x += g.measureText(j).width + 42; });
+  g.font = `12px ${font}`; g.textAlign = 'right';
+  for (let v = 0; v <= top + 1e-6; v += step) { const y = T + ph - v / top * ph; g.strokeStyle = v ? '#e3eff4' : '#9fbfcc'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, Math.round(y) + .5); g.lineTo(W - R, Math.round(y) + .5); g.stroke(); g.fillStyle = '#3f6170'; g.fillText(kfmt(v), L - 8, y); }
+  const slot = pw / ms.length, bw = Math.min(48, slot * .62);
+  g.textAlign = 'center';
+  ms.forEach((m, i) => {
+    const cx = L + slot * i + slot / 2; let y = T + ph;
+    JT.forEach((j, s) => { const v = tr[m][j]; if (!v) return; const h = v / top * ph; g.fillStyle = SER[s]; g.fillRect(cx - bw / 2, y - h, bw, Math.max(.5, h - 2)); y -= h; });
+    if (tot(m)) { g.fillStyle = '#06222e'; g.font = `600 12px ${font}`; g.fillText(kfmt(tot(m)), cx, y - 10); }
+    g.fillStyle = m === sel ? '#ff2e7e' : '#3f6170'; g.font = `${m === sel ? '700 ' : ''}12px ${font}`; g.fillText(TM[+m.slice(5) - 1] + ' ' + m.slice(2, 4).replace(/^\d\d$/, String(+m.slice(0, 4) + 543).slice(2)), cx, T + ph + 18);
+  });
+  return c.toDataURL('image/png');
+}
+
+function dashSheet(wb, all, d) {
+  const ws = xSheet(wb, 'แดชบอร์ด', [30, 13, 13, 13, 13, 14, 16, 12]);
+  const ym = d.slice(0, 7), day = d.slice(8, 10), pm = mAdd(ym, -1), full = d >= mEnd(ym);
+  const a = all.filter(x => x.move_date.startsWith(ym)), b = all.filter(x => x.move_date.startsWith(pm) && (full || x.move_date.slice(8, 10) <= day));
+  const span = full ? 'ทั้งเดือน ' + mName(ym) : `1–${+day} ${mName(ym)}`, spanP = full ? mName(pm) : `1–${+day} ${mName(pm)}`;
+  const firstOB = S.lots.reduce((m, l) => !m || l.recv_date < m ? l.recv_date : m, null) || d;
+  const val = d >= today() ? sumOf(S.items, i => i.val) : valAt(d), valP = mEnd(pm) >= firstOB ? valAt(mEnd(pm)) : 0;
+  const cost = sumOf(a, cv), costP = sumOf(b, cv), sold = a.filter(x => x.price), rev = sumOf(sold, x => x.qty * x.price), sc = sumOf(sold, cv), revP = sumOf(b.filter(x => x.price), x => x.qty * x.price);
+  const { since, last, reorder, dead, deadV, firstH } = needs(all, today().slice(0, 7));
+  const dtx = (n, p, w) => p ? `${n >= p ? '▲' : '▼'} ${Math.abs((n - p) / p * 100).toFixed(1)}% จาก${w} (${baht(p)})` : 'ไม่มีข้อมูลเดือนก่อนให้เทียบ';
+
+  xHead(ws, 'รายงานสต็อกอะไหล่ · ภาพรวมผู้จัดการ', `ข้อมูล ณ ${th(d)} · ช่วงที่สรุป: ${span} · สร้างเมื่อ ${th(today())} ${new Date().toTimeString().slice(0, 5)} น.`, 8);
+  // การ์ดตัวเลขหลัก 4 ใบ (ใบละ 2 คอลัมน์)
+  const cards = [
+    ['มูลค่าสต็อกคงเหลือ', val, dtx(val, valP, 'สิ้น ' + mName(pm)), false],
+    ['ต้นทุนอะไหล่ที่เบิกออก', cost, dtx(cost, costP, ' ' + spanP), false],
+    ['ยอดขายอะไหล่', rev, `กำไรขั้นต้น ${baht(rev - sc)} · จาก ${sold.length} รายการที่ใส่ราคา`, false],
+    ['ต้องสั่งซื้อ (รหัส)', reorder.length, `เงินจมในของไม่เคลื่อนไหว ${baht(deadV)}`, true]];
+  cards.forEach(([lb, v, sub, hot], i) => {
+    const c = 1 + i * 2;
+    // คอลัมน์ A กว้างกว่า การ์ดแรกจึงใช้ A:B ใบอื่นใช้ C:D, E:F, G:H
+    for (const [r, val2, f] of [[4, lb, { size:9, color:{ argb:XC.mut } }], [5, v, { size:18, bold:true, color:{ argb: hot ? XC.pink : XC.ink } }], [6, sub, { size:8, color:{ argb:XC.ink } }]]) {
+      ws.mergeCells(r, c, r, c + 1); const x = ws.getCell(r, c); x.value = val2; x.font = { name:XF, ...f }; x.fill = xfill(XC.soft); x.alignment = { vertical:'middle', indent:1, wrapText: r === 6 };
+      if (r === 5 && typeof v === 'number') x.numFmt = hot ? M0 : '"฿"#,##0';
+    }
+  });
+  ws.getRow(5).height = 30; ws.getRow(6).height = 30;
+
+  // กราฟ 12 เดือน
+  let r = xSection(ws, 8, 'ต้นทุนอะไหล่ที่เบิกออก รายเดือน (12 เดือนล่าสุด แยกตามประเภทงาน)', 8);
+  const ms = Array.from({ length:12 }, (_, k) => mAdd(ym, k - 11)), tr = {};
+  for (const m of ms) tr[m] = Object.fromEntries(JT.map(j => [j, 0]));
+  for (const x of all) { const m = x.move_date.slice(0, 7); if (tr[m]) tr[m][jt(x.job_type)] += cv(x); }
+  const img = wb.addImage({ base64: chartPng(ms, tr, ym), extension:'png' });
+  ws.addImage(img, { tl:{ col:0, row:r - 1 + .2 }, ext:{ width:800, height:288 } });
+  r += 20;
+  const tot = m => sumOf(JT, j => tr[m][j]), mxT = Math.max(...ms.map(tot));
+  r = xTable(ws, r, ['เดือน', ...JT, 'รวม', ''], ms.map(m => [mName(m), ...JT.map(j => +tr[m][j].toFixed(2)), +tot(m).toFixed(2), xbar(tot(m), mxT)]),
+    ['', M0, M0, M0, M0, M0, ''], { bold:[false, false, false, false, false, true], color:[null, null, null, null, null, null, XC.pink] });
+
+  // ต้องสั่งซื้อ
+  r = xSection(ws, r + 1, `ต้องสั่งซื้อ · ${reorder.length} รหัส (เบิกใน 6 เดือนล่าสุด แล้วเหลือไม่ถึงจุดสั่งซื้อ หรือไม่พอใช้อีก 1 เดือน)`, 8);
+  r = xTable(ws, r, ['ชื่ออะไหล่', 'รหัส', 'คงเหลือ', 'หน่วย', 'ใช้เฉลี่ย/เดือน', 'พอใช้ (เดือน)', 'สถานะ', ''],
+    reorder.map(x => [x.i.name, x.i.code, x.i.qty, x.i.unit, +x.rate.toFixed(1), +(x.i.qty / x.rate).toFixed(1), x.i.qty <= 0 ? 'หมดแล้ว' : 'ใกล้หมด', '']),
+    ['', '', Q, '', Q, '0.0', ''], { wrap:[true], color:[null, null, null, null, null, null, XC.pink] });
+  if (!reorder.length) ws.getCell(r++, 1).value = 'ไม่มีของที่ต้องสั่ง';
+
+  // เงินจม
+  const mxD = dead[0]?.val || 1;
+  r = xSection(ws, r + 1, `ของไม่เคลื่อนไหว (เงินจม) · ${dead.length} รหัส · รวม ${baht(deadV)} (ไม่ได้เบิกเลยตั้งแต่ ${th(since)})`, 8);
+  r = xTable(ws, r, ['ชื่ออะไหล่', 'รหัส', 'คงเหลือ', 'หน่วย', 'มูลค่า', 'เบิกล่าสุด', '', ''],
+    dead.slice(0, 20).map(i => [i.name, i.code, i.qty, i.unit, +i.val.toFixed(2), last[i.code] ? th(last[i.code]) : 'ไม่มีตั้งแต่ ' + th(firstH), xbar(i.val, mxD, 10), '']),
+    ['', '', Q, '', M0, '', ''], { wrap:[true], color:[null, null, null, null, null, null, SERX[0]] });
+  if (dead.length > 20) { ws.getCell(r, 1).value = `และอีก ${dead.length - 20} รหัส ดูได้ในแผ่น "คงเหลือรายรหัส"`; ws.getCell(r, 1).font = { name:XF, size:9, italic:true, color:{ argb:XC.mut } }; r++; }
+
+  // รายละเอียดเดือนนี้
+  const brk = (title, rows) => {
+    const mx = Math.max(1, ...rows.map(x => x[1]));
+    r = xSection(ws, r + 1, title, 8);
+    r = xTable(ws, r, ['รายการ', 'ต้นทุน', '% ของยอด', '', '', '', '', ''], rows.map(([k, v, s]) => [k, +v.toFixed(2), cost ? v / cost : 0, xbar(v, mx, 14), '', '', '', '']),
+      ['', M0, '0%', ''], { wrap:[true], color:[null, null, null, XC.ink] });
+    rows.forEach((row, i) => { if (row[2] != null) ws.getCell(r - rows.length + i, 4).font = { name:XF, size:10, color:{ argb:SERX[row[2]] } }; });
+  };
+  brk(`ต้นทุนเบิก ${span} · ตามประเภทงาน`, JT.map((j, k) => [j, sumOf(a.filter(x => jt(x.job_type) === j), cv), k]).filter(x => x[1]));
+  brk(`ต้นทุนเบิก ${span} · ตามผู้เบิก`, group(a, x => x.tech, cv).slice(0, 10));
+  const ti = {}; for (const x of a) { const o = ti[x.item] || (ti[x.item] = [iname(x) + ' (' + x.item + ')', 0]); o[1] += cv(x); }
+  brk(`ต้นทุนเบิก ${span} · อะไหล่ที่ใช้ต้นทุนสูงสุด 10 อันดับ`, Object.values(ti).sort((p, q) => q[1] - p[1]).slice(0, 10));
+  r = xSection(ws, r + 1, 'หมายเหตุ', 8);
+  for (const n of ['ต้นทุน = จำนวน × ราคาทุนของล็อตที่ตัดจริง (เข้าก่อนออกก่อน)', 'กำไรขั้นต้นคิดเฉพาะรายการที่บันทึกราคาขาย', `การเทียบเดือนก่อนใช้ช่วงวันเดียวกัน (${spanP})`, 'รายการ "ต้องสั่งซื้อ" และ "เงินจม" คิดจากยอดคงเหลือปัจจุบัน'])
+    { ws.mergeCells(r, 1, r, 8); const x = ws.getCell(r++, 1); x.value = '• ' + n; x.font = { name:XF, size:9, color:{ argb:XC.mut } }; }
+  ws.pageSetup.printArea = `A1:H${r}`;
+}
+
+function slipSheet(wb, rows, p, d) {
+  const ws = xSheet(wb, 'สรุปใบเบิก', [6, 11, 13, 30, 12, 10, 14, 30, 8, 7, 11, 12, 11, 11, 12, 22], true);
+  xHead(ws, 'สรุปใบเบิกอะไหล่ (ในสต็อก)', `ประจำ ${spName(p)} · ข้อมูลถึง ${th(d)} · ${rows.length} รายการ`, 16);
+  const r0 = 4;
+  const end = xTable(ws, r0, ['ลำดับ', 'วันที่', 'เลขที่เอกสาร', 'ลูกค้า / งาน', 'ประเภทงาน', 'รหัส', 'ล็อต', 'ชื่ออะไหล่', 'จำนวน', 'หน่วย', 'ทุน/หน่วย', 'รวมทุน', 'ช่าง', 'ราคาขาย/หน่วย', 'รวมราคาขาย', 'หมายเหตุ'],
+    rows.map((x, k) => [k + 1, th(x.move_date), x.doc, x.to_txt, x.job_type, x.item, x.lot, iname(x), x.qty, S.map[x.item]?.unit || '', x.cost, +(x.qty * x.cost).toFixed(2), x.tech, x.price, x.price ? +(x.qty * x.price).toFixed(2) : null, x.note]),
+    ['0', '', '', '', '', '', '', '', Q, '', M2, M2, '', M0, M0, ''], { wrap:[false, false, false, true, false, false, false, true] });
+  if (rows.length) {
+    xTotal(ws, end, r0 + 1, end - 1, 'รวมทั้งสิ้น', [[9, Q, sumOf(rows, x => x.qty)], [12, M2, sumOf(rows, cv)], [15, M0, sumOf(rows, x => x.price ? x.qty * x.price : 0)]], 16);
+    ws.autoFilter = { from:{ row:r0, column:1 }, to:{ row:end - 1, column:16 } };
+  }
+  ws.views = [{ state:'frozen', ySplit:r0, showGridLines:false }];
+  ws.pageSetup.printTitlesRow = `${r0}:${r0}`;
+}
+
+function stockSheets(wb, d) {
+  const bal = balanceAt(d), by = {};
+  for (const { l, left } of bal) { const o = by[l.item] || (by[l.item] = { q:0, v:0 }); o.q += left; o.v += left * l.cost; }
+  const items = S.items.filter(i => by[i.code] || i.active !== false);
+  let ws = xSheet(wb, 'คงเหลือรายรหัส', [12, 40, 9, 11, 8, 14, 11, 10]);
+  xHead(ws, 'รายงานอะไหล่คงเหลือ (สรุปรายรหัส)', `ณ วันที่ ${th(d)} · ${items.length} รหัส`, 8);
+  let end = xTable(ws, 4, ['รหัส', 'ชื่ออะไหล่', 'แหล่ง', 'คงเหลือ', 'หน่วย', 'มูลค่า (ทุน)', 'จุดสั่งซื้อ', 'สถานะ'],
+    items.map(i => { const q = by[i.code]?.q || 0; return [i.code, i.name, i.src || '', q, i.unit, +(by[i.code]?.v || 0).toFixed(2), i.min, q <= 0 ? 'หมด' : q <= i.min ? 'ใกล้หมด' : '']; }),
+    ['', '', '', Q, '', M2, Q, ''], { wrap:[false, true], color:[null, null, null, null, null, null, null, XC.pink] });
+  xTotal(ws, end, 5, end - 1, 'รวม', [[4, Q, sumOf(Object.values(by), o => o.q)], [6, M2, sumOf(Object.values(by), o => o.v)]], 8);
+  ws.autoFilter = { from:{ row:4, column:1 }, to:{ row:end - 1, column:8 } }; ws.views = [{ state:'frozen', ySplit:4, showGridLines:false }]; ws.pageSetup.printTitlesRow = '4:4';
+
+  ws = xSheet(wb, 'คงเหลือรายล็อต', [12, 36, 13, 9, 12, 10, 8, 12, 14], true);
+  xHead(ws, 'รายงานอะไหล่คงเหลือ (รายล็อต)', `ณ วันที่ ${th(d)} · ${bal.length} ล็อต · ล็อตเก่าถูกเบิกก่อน`, 9);
+  const lots = bal.slice().sort((p, q) => p.l.item < q.l.item ? -1 : p.l.item > q.l.item ? 1 : p.l.recv_date < q.l.recv_date ? -1 : 1);
+  end = xTable(ws, 4, ['รหัส', 'ชื่ออะไหล่', 'ล็อต', 'ต้นทาง', 'วันที่รับ', 'คงเหลือ', 'หน่วย', 'ทุน/หน่วย', 'มูลค่า'],
+    lots.map(({ l, left }) => [l.item, S.map[l.item]?.name || '', l.id, l.src || '', th(l.recv_date), left, S.map[l.item]?.unit || '', l.cost, +(left * l.cost).toFixed(2)]),
+    ['', '', '', '', '', Q, '', M2, M2], { wrap:[false, true] });
+  xTotal(ws, end, 5, end - 1, 'รวม', [[6, Q, sumOf(lots, x => x.left)], [9, M2, sumOf(lots, x => x.left * x.l.cost)]], 9);
+  ws.autoFilter = { from:{ row:4, column:1 }, to:{ row:end - 1, column:9 } }; ws.views = [{ state:'frozen', ySplit:4, showGridLines:false }]; ws.pageSetup.printTitlesRow = '4:4';
+}
+
+function traceSheet(wb, d) {
+  const ws = xSheet(wb, 'เส้นทาง', [11, 13, 11, 12, 30, 16, 8, 11, 28, 28, 11, 9], true);
+  const mv = S.moves.filter(m => !m.pending && m.move_date <= d);
+  xHead(ws, 'เส้นทางอะไหล่ (ต้นทาง → ปลายทาง)', `ทุกความเคลื่อนไหวถึงวันที่ ${th(d)} · ${mv.length} รายการ`, 12);
+  const end = xTable(ws, 4, ['วันที่', 'เอกสาร', 'ประเภท', 'รหัส', 'ชื่ออะไหล่', 'ล็อต', 'จำนวน', 'ทุน/หน่วย', 'ต้นทาง', 'ปลายทาง', 'ผู้เบิก', 'สถานะ'],
+    mv.map(m => [th(m.move_date), m.doc, ({ IN:'รับเข้า', OUT:'เบิก', ADJ:'ตัด/ปรับ', OB:'ยอดยกมา', HIST:'เบิก (Excel)' })[m.kind], m.item, iname(m), m.lot, m.qty, m.cost, m.from_txt, m.to_txt, m.tech, m.void ? 'ยกเลิก' : '']),
+    ['', '', '', '', '', '', Q, M2, '', '', '', ''], { wrap:[false, false, false, false, true, false, false, false, true, true], color:[null, null, null, null, null, null, null, null, null, null, null, XC.pink] });
+  ws.autoFilter = { from:{ row:4, column:1 }, to:{ row:Math.max(4, end - 1), column:12 } }; ws.views = [{ state:'frozen', ySplit:4, showGridLines:false }]; ws.pageSetup.printTitlesRow = '4:4';
+}
+
+async function exportXlsx(o = {}) {
   toast('กำลังสร้างไฟล์…');
-  try { await (xlsxP = xlsxP || loadScript('vendor/xlsx.full.min.js')); } catch (e) { xlsxP = null; return toast('โหลดตัวสร้าง Excel ไม่ได้'); }
-  const d = $('#asof')?.value || today(); asOf = d;
-  const bal = balanceAt(d);
-  const lotRows = bal.map(({ l, left }) => ({ 'รหัส': l.item, 'ชื่อ': S.map[l.item]?.name, 'ล็อต': l.id, 'ต้นทาง': l.src, 'วันที่รับ': l.recv_date, 'คงเหลือ': left, 'หน่วย': S.map[l.item]?.unit, 'ราคา/หน่วย': l.cost, 'รวมราคา': +(left * l.cost).toFixed(2) }));
-  const sum = {}; for (const r of lotRows) { const s = sum[r['รหัส']] || (sum[r['รหัส']] = { 'รหัส': r['รหัส'], 'ชื่อ': r['ชื่อ'], 'คงเหลือ': 0, 'หน่วย': r['หน่วย'], 'มูลค่า': 0 }); s['คงเหลือ'] += r['คงเหลือ']; s['มูลค่า'] = +(s['มูลค่า'] + r['รวมราคา']).toFixed(2); }
-  const all = outs().filter(x => x.move_date <= d && x.move_date.slice(0,4) === d.slice(0,4));
-  const outRows = all.map(x => ({ 'วันที่': x.move_date, 'เอกสาร': x.doc, 'รหัส': x.item, 'ชื่ออะไหล่': iname(x), 'ล็อต': x.lot, 'จำนวน': x.qty, 'ราคาทุน': x.cost, 'รวมทุน': +(x.qty*x.cost).toFixed(2), 'ลูกค้า/งาน': x.to_txt, 'ประเภท': x.job_type, 'ผู้เบิก': x.tech, 'ราคาขาย': x.price, 'หมายเหตุ': x.note }));
-  const trace = S.moves.filter(m => !m.pending).map(m => ({ 'วันที่': m.move_date, 'เอกสาร': m.doc, 'ประเภท': ({ IN:'รับเข้า', OUT:'เบิก', ADJ:'ตัด/ปรับ', OB:'ยอดยกมา', HIST:'เบิก (Excel)' })[m.kind], 'รหัส': m.item, 'ชื่อ': iname(m), 'ล็อต': m.lot, 'จำนวน': m.qty, 'ทุน': m.cost, 'ต้นทาง': m.from_txt, 'ปลายทาง': m.to_txt, 'ผู้เบิก': m.tech, 'ยกเลิก': m.void ? 'ยกเลิก' : '' }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lotRows), 'คงเหลือรายล็อต');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(sum)), 'สรุปรายรหัส');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(outRows), 'รายการเบิก');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trace), 'เส้นทาง');
-  const be = d.split('-'); XLSX.writeFile(wb, `สต็อกอะไหล่ ณ ${+be[2]}-${+be[1]}-${+be[0]+543}.xlsx`);
+  try { await (xlsxP = xlsxP || loadScript('vendor/exceljs.min.js')); } catch (e) { xlsxP = null; return toast('โหลดตัวสร้าง Excel ไม่ได้ ลองใหม่เมื่อมีเน็ต'); }
+  try {
+    await document.fonts?.ready;
+    const d = o.asOf || today(), p = o.period || d.slice(0, 4); asOf = d;
+    const all = outs().filter(x => x.move_date <= d);
+    const wb = new ExcelJS.Workbook(); wb.creator = 'สต็อกอะไหล่'; wb.created = new Date();
+    dashSheet(wb, all, d);
+    slipSheet(wb, slipRows(p).filter(x => x.move_date <= d), p, d);
+    stockSheets(wb, d);
+    traceSheet(wb, d);
+    const buf = await wb.xlsx.writeBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const be = d.split('-'), a = document.createElement('a'); a.href = url;
+    a.download = o.period ? `สรุปใบเบิก ${spName(p)}.xlsx` : `รายงานสต็อกอะไหล่ ณ ${+be[2]}-${+be[1]}-${+be[0] + 543}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('ดาวน์โหลดแล้ว');
+  } catch (e) { console.error(e); toast('สร้างไฟล์ไม่สำเร็จ: ' + e.message); }
 }
 
 async function vUsers() {
@@ -598,7 +825,7 @@ async function onLogin(e) {
 }
 
 /* ================= เริ่มทำงาน ================= */
-const V = { home:vHome, stock:vStock, issue:vIssue, receive:vReceive, trace:vTrace, reports:vReports, users:vUsers };
+const V = { home:vHome, stock:vStock, issue:vIssue, receive:vReceive, trace:vTrace, reports:vReports, slip:vSlip, users:vUsers };
 function render(soft) {
   if (!S || !me) return;
   for (const a of document.querySelectorAll('#nav a')) { a.classList.toggle('on', a.dataset.v === cur); a.style.display = (a.classList.contains('ed') && !canEdit()) || (a.classList.contains('adm') && me.role !== 'admin') ? 'none' : ''; }
@@ -703,7 +930,9 @@ document.addEventListener('click', async e => {
   else if (a === 'qr') printQR();
   else if (a === 'adj') adjust();
   else if (a === 'rclr') { rcv.code = ''; vReceive(); }
-  else if (a === 'xlsx') exportXlsx();
+  else if (a === 'xlsx') exportXlsx({ asOf: $('#asof')?.value || today() });
+  else if (a === 'slipPrint') slipPrint();
+  else if (a === 'slipXlsx') { const e = sp.length === 4 ? sp + '-12-31' : mEnd(sp); exportXlsx({ asOf: e < today() ? e : today(), period: sp }); }
   else if (a === 'mon') { rm = d.v; tipEl.classList.remove('show'); vReports(); }
   else if (a === 'goact') $('#act')?.scrollIntoView({ behavior: 'smooth' });
   else if (a === 'scan') scan();
@@ -741,6 +970,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'rm') { rm = t.value; vReports(); }
+  else if (t.id === 'sp') { sp = t.value; vSlip(); }
   else if (t.id === 'asof') asOf = t.value;
   else if (t.id === 'minq') { const v = parseInt(t.value, 10); if (v >= 0) enqueue('item', { code: sel, set: { min_qty: v } }); }
   else if (t.id === 'rs') rcv.src = t.value;

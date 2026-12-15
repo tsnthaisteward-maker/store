@@ -57,6 +57,23 @@
 .ht i.s1{background:var(--s1)}.ht i.s2{background:var(--s2)}.ht i.s3{background:var(--s3)}.ht i.s4{background:var(--s4)}
 @media(max-width:599px){.trend{grid-template-rows:200px auto}.ty{width:28px}.tt{font-size:10px}.tx span{font-size:10px}.tp,.tx{gap:3px}}
 @media print{#tip{display:none}}
+a.btn{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 16px;min-height:44px;color:var(--ink);text-decoration:none}
+a.btn:hover{background:var(--soft)}
+table.slip{width:100%;border-collapse:collapse;font-size:14px}
+.slip th{position:sticky;top:0;background:var(--ink);color:var(--bg);font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+.slip td{padding:8px 12px;border-top:1px solid var(--line);vertical-align:top}
+.slip td small{font-size:12px}.slip td:nth-child(8){white-space:nowrap}
+.slip .num,.slip th:nth-child(n+5):not(:nth-child(8)){text-align:right;white-space:nowrap}
+.slip tbody tr:hover{background:var(--soft)}
+.slip .mh td{background:var(--soft);font-weight:700;color:var(--pink)}
+.slip .sub td,.slip tfoot td{font-weight:700;background:var(--soft)}
+.slip tfoot td{border-top:2px solid var(--ink)}
+.slipdoc{font:12px/1.4 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#000}
+.slipdoc h2{text-align:center;margin:0}.slipdoc>p{text-align:center;margin:2px 0 10px;color:#c00}
+.slipdoc .slip{font-size:11px}.slipdoc .slip th{background:#e8e8e8;color:#000;position:static;padding:4px 6px}.slipdoc .slip td{padding:3px 6px;border-top:1px solid #bbb}
+.slipdoc .mh td,.slipdoc .sub td,.slipdoc tfoot td{background:#f2f2f2;color:#000}
+@page slip{size:A4 landscape;margin:10mm}
+@media print{.slipdoc{page:slip}.slipdoc thead{display:table-header-group}.slipdoc tr{break-inside:avoid}}
 .form.ucols{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .urow{grid-template-columns:minmax(0,1fr) auto}.uact{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.uact select{width:auto}
 @media(max-width:599px){.urow{grid-template-columns:1fr}.uact{justify-content:flex-start}}
@@ -189,6 +206,7 @@ label{display:block;font-size:14px;font-weight:500;margin:0 0 6px}
  <a href="#receive" data-v="receive" class="ed"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>รับเข้า</a>
  <a href="#trace" data-v="trace"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h7a4 4 0 0 1 0 8H10a4 4 0 0 0 0 8h7"/></svg>เส้นทาง</a>
  <a href="#reports" data-v="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>รายงาน</a>
+ <a href="#slip" data-v="slip" class="dk"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg>สรุปใบเบิก</a>
  <a href="#users" data-v="users" class="dk adm"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11h6M20 8v6"/></svg>ผู้ใช้</a>
 </aside>
 <main id="main">
